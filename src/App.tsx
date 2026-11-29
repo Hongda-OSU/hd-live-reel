@@ -31,6 +31,7 @@ import { TrimEditor } from "./components/TrimEditor";
 import { Welcome } from "./components/Welcome";
 import {
   captionImageKey,
+  clipAt,
   clipSpans,
   clipStart,
   hasCaption,
@@ -630,6 +631,37 @@ function App() {
 
   const playback = usePlayback(seekTo);
 
+  /** Selects the clip under the playhead, without moving it: where the
+   * viewer stopped is the clip they want to edit. Not while the preview on
+   * screen is an older one, whose times would point at the wrong clip. */
+  function selectUnderHead(time: number) {
+    if (!project) return;
+    const shown = playable(project);
+    if (shownKey.current !== renderKey(shown)) return;
+    const id = clipAt(shown, time);
+    if (!id) return;
+    setSelectedId(id);
+    setTrimming((open) => open && id);
+  }
+
+  // The selection stays put while playing, so the 这一段 page doesn't
+  // flicker; pausing, or scrubbing while paused, selects what is shown.
+  const viewer: typeof playback = {
+    ...playback,
+    events: {
+      ...playback.events,
+      onPause: () => {
+        playback.events.onPause();
+        const v = playback.video.current;
+        if (v) selectUnderHead(v.currentTime);
+      },
+    },
+    seek: (time) => {
+      playback.seek(time);
+      if (!playback.playing) selectUnderHead(time);
+    },
+  };
+
   function toggleSidebar() {
     setSidebarOpen((open) => {
       try {
@@ -781,7 +813,7 @@ function App() {
           <Stage
             src={preview.url}
             aspect={project.output.aspect}
-            playback={playback}
+            playback={viewer}
             busy={preview.busy}
             error={preview.error}
             skipped={missingLabel(project.clips)}
@@ -832,7 +864,7 @@ function App() {
             spans={Object.fromEntries(shown.clips.map((clip, i) => [clip.id, spans[i]]))}
             selectedId={selectedId}
             thumbs={thumbs}
-            playback={playback}
+            playback={viewer}
             ready={preview.url !== null && !trimClip}
             busy={preview.busy}
             onSelect={pickClip}

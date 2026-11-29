@@ -194,6 +194,17 @@ export function clipStart(project: Project, id: string): number {
   return spanStart + settled + 0.01;
 }
 
+/** The clip whose span holds `time`, where the timeline draws it; past
+ * the end, the last clip. */
+export function clipAt(project: Project, time: number): string | null {
+  let end = 0;
+  for (const [i, span] of clipSpans(project).entries()) {
+    end += span;
+    if (time < end || i === project.clips.length - 1) return project.clips[i].id;
+  }
+  return null;
+}
+
 export const totalLength = (project: Project) => clipSpans(project).reduce((sum, span) => sum + span, 0);
 
 /** "IMG_2388" from "202609_a/IMG_2388.HEIC". */
