@@ -15,7 +15,7 @@ import {
   type Action,
 } from "../project";
 import { colors } from "../tokens.stylex";
-import { Button, Field, Group, Seg, ui, withStyle } from "../ui";
+import { Button, Field, Group, Seg, Switch, ui, withStyle } from "../ui";
 import { WarningIcon } from "./WarningIcon";
 
 const styles = stylex.create({
@@ -39,6 +39,15 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
   faint: {
+    color: colors.muted,
+  },
+  row: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+  },
+  dimmed: {
     color: colors.muted,
   },
   empty: {
@@ -139,6 +148,9 @@ interface Props {
   /** Its place in the list, from 0. */
   index: number;
   thumb?: string;
+  /** True when the music replaces every clip's own sound, so muting a
+   * clip would change nothing. */
+  noOriginalSound: boolean;
   /** Opens the large trim view for the clip. */
   onTrim: () => void;
   /** Swaps the clip for one picked from the phone or the Mac. */
@@ -175,8 +187,8 @@ const SOURCE: Record<Clip["source"], string> = {
 };
 
 /** The inspector's 这一段 page: what the selected clip is, its trim and
- * caption, with removing it in the panel's footer. */
-export function ClipPanel({ clip, index, thumb, onTrim, onReplace, dispatch }: Props) {
+ * caption and sound, with removing it in the panel's footer. */
+export function ClipPanel({ clip, index, thumb, noOriginalSound, onTrim, onReplace, dispatch }: Props) {
   if (!clip) return <p {...stylex.props(styles.empty)}>在下面的时间线上选一段来编辑</p>;
   const thumbImage = thumb ? { backgroundImage: `url("${thumb}")` } : undefined;
   const missing = isMissing(clip);
@@ -226,6 +238,20 @@ export function ClipPanel({ clip, index, thumb, onTrim, onReplace, dispatch }: P
             </div>
           </Group>
           <CaptionGroup clip={clip} dispatch={dispatch} />
+          <Group title="声音">
+            <div {...stylex.props(styles.row)}>
+              <span {...stylex.props(noOriginalSound && styles.dimmed)}>静音这一段</span>
+              <Switch
+                on={clip.muted}
+                label="静音这一段"
+                disabled={noOriginalSound}
+                onToggle={() => dispatch({ type: "updateClip", id: clip.id, patch: { muted: !clip.muted } })}
+              />
+            </div>
+            {noOriginalSound && (
+              <p {...stylex.props(ui.note)}>配乐模式下没有原声；切回「原声」或「配乐 + 原声」后生效。</p>
+            )}
+          </Group>
         </>
       )}
       <div {...stylex.props(ui.panelFooter)}>

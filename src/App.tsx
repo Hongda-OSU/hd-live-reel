@@ -898,6 +898,7 @@ function App() {
                 clip={project.clips[selectedIndex] ?? null}
                 index={selectedIndex}
                 thumb={selectedClip?.assetId ? thumbs[selectedClip.assetId] : undefined}
+                noOriginalSound={project.audio.mode === "music" && !!project.audio.musicPath}
                 onReplace={(from) => {
                   if (!selectedId) return;
                   if (from === "mac") return void pickFiles(selectedId);
