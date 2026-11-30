@@ -4,10 +4,10 @@ import { colors, shadows } from "../tokens.stylex";
 import { Button, Field, Slider, SLIDER_THUMB, Switch, ui } from "../ui";
 
 /** Default and range of the AI target, in seconds; Live Photos run ~2 s. */
-export const TARGET = { initial: 40, min: 15, max: 180, step: 5 };
+export const TARGET = { initial: 40, min: 15, max: 300, step: 5 };
 const SECONDS_PER_PICK = 2;
 /** A tick every 30 s, plus the minimum; minutes are labelled. */
-const MARKS = [TARGET.min, 30, 60, 90, 120, 150, 180];
+const MARKS = [TARGET.min, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300];
 /** Ticks span the track less the thumb, whose centre stops half of it
  * short of each end. */
 const THUMB = SLIDER_THUMB;
