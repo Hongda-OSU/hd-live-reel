@@ -151,16 +151,16 @@ interface Props {
   onMove: (from: number, to: number) => void;
   /** Opens the picker; with `after`, after the selected clip. */
   onAdd: (after: boolean) => void;
-  /** Asks, then empties the project. */
-  onClear: () => void;
-  /** False while exporting, when the clips must stay. */
-  canClear: boolean;
+  /** Asks, then deletes the project. */
+  onRemove: () => void;
+  /** False while exporting or adding, when the project must stay. */
+  canRemove: boolean;
   onHide: () => void;
 }
 
 /** The clips as pictures, for finding one by eye; the timeline below shows
  * their timing. Cards drag to reorder, which suits long moves. */
-export function ClipGrid({ clips, selectedId, thumbs, onSelect, onMove, onAdd, onClear, canClear, onHide }: Props) {
+export function ClipGrid({ clips, selectedId, thumbs, onSelect, onMove, onAdd, onRemove, canRemove, onHide }: Props) {
   // A small move threshold keeps plain clicks as clicks.
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -180,10 +180,10 @@ export function ClipGrid({ clips, selectedId, thumbs, onSelect, onMove, onAdd, o
     <>
       <div {...stylex.props(styles.head)}>
         <h2 {...stylex.props(styles.heading)}>片段</h2>
-        {/* What they act on is this list: adding to it, emptying it. */}
+        {/* What they act on is this project: adding to it, deleting it. */}
         <div {...stylex.props(styles.buttons)}>
           <AddClipsButton clips={clips} selectedId={selectedId} onAdd={onAdd} />
-          <IconButton label="清空工程" shortcut="⇧⌘⌫" disabled={!canClear} onClick={onClear}>
+          <IconButton label="删除这个片子" shortcut="⇧⌘⌫" disabled={!canRemove} onClick={onRemove}>
             <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" />
           </IconButton>
           <IconButton label="隐藏片段栏" shortcut="⌃⌘S" onClick={onHide}>

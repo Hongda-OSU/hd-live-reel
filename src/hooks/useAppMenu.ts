@@ -1,16 +1,20 @@
-import { useEffect, useEffectEvent, useState } from "react";
-import { Menu, MenuItem, PredefinedMenuItem, Submenu } from "@tauri-apps/api/menu";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu } from "@tauri-apps/api/menu";
+import type { Reel } from "../api";
+import { reelLabel } from "../project";
 
-export type MenuCommand = "add" | "export" | "keep" | "reset" | "factory" | "clear" | "first" | "last" | "sidebar";
+export type MenuCommand =
+  "new" | "add" | "export" | "keep" | "reset" | "factory" | "remove" | "first" | "last" | "sidebar";
 
 const COMMANDS: [MenuCommand, string, string][] = [
+  ["new", "新建片子", "CmdOrCtrl+N"],
   ["add", "添加照片…", "CmdOrCtrl+O"],
   ["export", "导出…", "CmdOrCtrl+E"],
   // Rarely wanted, so here rather than on every settings page.
   ["keep", "存为我的默认设置…", ""],
   ["reset", "恢复为我的默认设置…", ""],
   ["factory", "恢复出厂设置…", ""],
-  ["clear", "清空工程…", "CmdOrCtrl+Shift+Backspace"],
+  ["remove", "删除这个片子…", "CmdOrCtrl+Shift+Backspace"],
   // No shortcut: ⌥← and ⌥→ already move a clip, and a menu shortcut
   // would also fire while typing a caption.
   ["first", "移到最前", ""],
@@ -19,16 +23,23 @@ const COMMANDS: [MenuCommand, string, string][] = [
 ];
 
 /** Puts up the menu bar, in Chinese like the rest of the app; its 文件,
- * 显示 and 片段 menus run `onCommand`. `enabled` greys out commands that can't run now,
- * since the menu bar stays usable while a dialog covers the window. */
+ * 显示 and 片段 menus run `onCommand`, and 文件 › 打开最近的片子 lists
+ * `reels` for `onOpenReel`. `enabled` greys out commands that can't run
+ * now (`open` the whole list), since the menu bar stays usable while a
+ * dialog covers the window. */
 export function useAppMenu(
-  enabled: Record<MenuCommand, boolean>,
+  enabled: Record<MenuCommand | "open", boolean>,
   /** Names the 显示 menu's item for what it will do. */
   sidebarOpen: boolean,
+  reels: Reel[],
   onCommand: (command: MenuCommand) => void,
+  onOpenReel: (id: string) => void,
 ) {
   const run = useEffectEvent(onCommand);
+  const openReel = useEffectEvent(onOpenReel);
   const [items, setItems] = useState<Map<MenuCommand, MenuItem> | null>(null);
+  const [recent, setRecent] = useState<Submenu | null>(null);
+  const rebuilding = useRef(Promise.resolve());
 
   useEffect(() => {
     void (async () => {
@@ -46,6 +57,7 @@ export function useAppMenu(
         );
       }
       const separator = () => PredefinedMenuItem.new({ item: "Separator" });
+      const reelsMenu = await Submenu.new({ text: "打开最近的片子", enabled: false, items: [] });
       const window = await Submenu.new({
         text: "窗口",
         items: [
@@ -76,6 +88,9 @@ export function useAppMenu(
           await Submenu.new({
             text: "文件",
             items: [
+              commands.get("new")!,
+              reelsMenu,
+              await separator(),
               commands.get("add")!,
               commands.get("export")!,
               await separator(),
@@ -83,7 +98,7 @@ export function useAppMenu(
               commands.get("reset")!,
               commands.get("factory")!,
               await separator(),
-              commands.get("clear")!,
+              commands.get("remove")!,
               await separator(),
               await PredefinedMenuItem.new({ item: "CloseWindow", text: "关闭窗口" }),
             ],
@@ -112,25 +127,58 @@ export function useAppMenu(
       await menu.setAsAppMenu();
       await window.setAsWindowsMenuForNSApp();
       setItems(commands);
+      setRecent(reelsMenu);
     })();
   }, []);
 
-  const { add, export: exporting, keep, reset, factory, clear, first, last, sidebar } = enabled;
+  const { new: fresh, add, export: exporting, keep, reset, factory, remove, first, last, sidebar, open } = enabled;
   useEffect(() => {
     if (!items) return;
     const now: Record<MenuCommand, boolean> = {
+      new: fresh,
       add,
       export: exporting,
       keep,
       reset,
       factory,
-      clear,
+      remove,
       first,
       last,
       sidebar,
     };
     for (const [id, item] of items) void item.setEnabled(now[id]);
-  }, [items, add, exporting, keep, reset, factory, clear, first, last, sidebar]);
+  }, [items, fresh, add, exporting, keep, reset, factory, remove, first, last, sidebar]);
+
+  useEffect(() => {
+    void recent?.setEnabled(open);
+  }, [recent, open]);
+
+  // Rebuilt whenever a project is made, opened, renamed or deleted.
+  const labels = JSON.stringify(reels.map((reel) => [reel.id, reelLabel(reel), reel.current]));
+  useEffect(() => {
+    if (!recent) return;
+    // One rebuild at a time, so two quick ones can't interleave.
+    rebuilding.current = rebuilding.current.then(async () => {
+      for (const old of await recent.items()) await recent.remove(old);
+      const entries = await Promise.all(
+        (JSON.parse(labels) as [string, string, boolean][]).map(async ([id, text, current]) => {
+          // macOS flips the tick on click; it moves only once the project
+          // has opened and the list is rebuilt.
+          const item: CheckMenuItem = await CheckMenuItem.new({
+            id: `reel-${id}`,
+            text,
+            checked: current,
+            action: () => {
+              void item.setChecked(current);
+              if (!current) openReel(id);
+            },
+          });
+          return item;
+        }),
+      );
+      await recent.append(entries);
+    });
+  }, [recent, labels]);
 
   useEffect(() => {
     void items?.get("sidebar")!.setText(sidebarOpen ? "隐藏片段栏" : "显示片段栏");

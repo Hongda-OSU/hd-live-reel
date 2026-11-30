@@ -199,6 +199,24 @@ export const MEDIA_EXTENSIONS = ["mov", "mp4", "m4v", "heic", "heif", "jpg", "jp
 
 export const loadProject = () => invoke<Project>("load_project");
 export const saveProject = (project: Project) => invoke<void>("save_project", { project });
+
+/** A project file, as the 打开最近的片子 menu lists it. */
+export interface Reel {
+  id: string;
+  name: string;
+  /** When its first and last clips were taken (ISO 8601, UTC). */
+  firstTaken: string | null;
+  lastTaken: string | null;
+  current: boolean;
+}
+
+/** Every project, newest trip first. */
+export const listReels = () => invoke<Reel[]>("list_reels");
+/** Starts a new, empty project and opens it. */
+export const newReel = () => invoke<Project>("new_reel");
+export const openReel = (id: string) => invoke<Project>("open_reel", { id });
+/** Deletes project `id`; if it was open, returns the one opened in its place. */
+export const deleteReel = (id: string) => invoke<Project | null>("delete_reel", { id });
 /** A new project, for its default settings: the user's kept ones, or the
  * built-in ones when `factory`. */
 export const defaultProject = (factory = false) => invoke<Project>("default_project", { factory });

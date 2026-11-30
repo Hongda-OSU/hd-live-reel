@@ -1,6 +1,18 @@
 // Edits to the open project. The reducer is the only place the project
 // changes; App persists every new state.
-import type { Audio, Caption, Clip, ClipsProgress, Filter, Output, Project, Title, Transition, Watermark } from "./api";
+import type {
+  Audio,
+  Caption,
+  Clip,
+  ClipsProgress,
+  Filter,
+  Output,
+  Project,
+  Reel,
+  Title,
+  Transition,
+  Watermark,
+} from "./api";
 
 type Aspect = Output["aspect"];
 
@@ -211,6 +223,20 @@ export const totalLength = (project: Project) => clipSpans(project).reduce((sum,
 export function clipLabel(clip: Clip): string {
   const name = (clip.assetId ?? clip.videoPath).split("/").pop() ?? "";
   return name.replace(/\.[^.]+$/, "");
+}
+
+/** "Iowa（10月31日–11月1日）": a project in the 打开最近的片子 menu, by
+ * name and the days its clips were taken, which tell unnamed ones apart. */
+export function reelLabel(reel: Reel): string {
+  const day = (iso: string) => {
+    const d = new Date(iso);
+    const year = d.getFullYear() === new Date().getFullYear() ? "" : `${d.getFullYear()}年`;
+    return `${year}${d.getMonth() + 1}月${d.getDate()}日`;
+  };
+  const first = reel.firstTaken && day(reel.firstTaken);
+  const last = reel.lastTaken && day(reel.lastTaken);
+  const days = !first ? "空" : last && last !== first ? `${first}–${last}` : first;
+  return `${reel.name.trim() || UNTITLED}（${days}）`;
 }
 
 /** Title fields, and the frame shape, that change the rendered PNG. */
