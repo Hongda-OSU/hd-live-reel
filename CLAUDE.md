@@ -4,11 +4,10 @@ Personal macOS desktop app that stitches iPhone Live Photos into one MP4 with or
 
 ## Stack
 
-- Shell: Tauri 2
-- Frontend: React + TypeScript (Vite), styled with StyleX (`src/`)
+- Tauri 2; frontend React + TypeScript (Vite) with StyleX (`src/`)
 - Core: Rust (`src-tauri/`) — project JSON, FFmpeg command building, AI selection
-- Photos: Swift CLI (`photos-helper/`) — ImageCaptureCore (iPhone over USB), Vision scores, as JSON for Rust
-- Video: FFmpeg + ffprobe as Tauri sidecars (`binaries/`, fetched by `scripts/fetch-ffmpeg.sh`), built with libzimg
+- Photos: Swift CLI (`photos-helper/`): ImageCaptureCore over USB, Vision scores, JSON out
+- Video: FFmpeg + ffprobe with libzimg as Tauri sidecars (`binaries/`)
 - Package manager: **pnpm**
 - macOS 15+ only, all processing local; no cloud, login or database
 
@@ -24,12 +23,10 @@ Personal macOS desktop app that stitches iPhone Live Photos into one MP4 with or
 - Personal-media tests (`baseline`, `ai_select`; env vars in each file): `cargo test --manifest-path src-tauri/Cargo.toml --test <name> -- --ignored`
 - Swift helper: `pnpm helper` (`tauri dev`/`build` run it), then `./binaries/photos-helper-aarch64-apple-darwin list`
 
-- `photos-helper` needs a USB-connected, unlocked iPhone for `list`, `download`, `thumbnails` and `durations`.
-
 ## Rules
 
 - Preview and export use the same FFmpeg filter graph built from `project.json`; only resolution (the preview reads 720p copies of the intermediates) and encoder speed differ. Never emulate filters in CSS/WebGL.
-- Originals are read-only. Intermediates go in `~/Library/Caches/<App>/` (macOS may clear it; `load_project` rebuilds them); our only copies (iPhone downloads, music) in `~/Library/Application Support/<App>/`.
+- Originals are read-only. Intermediates go in `~/Library/Caches/<App>/` (macOS may clear it; opening a project rebuilds them); our only copies (iPhone downloads, music) in `~/Library/Application Support/<App>/`, deleted only once no project file uses them.
 - Normalize every clip on import to 30 fps, BT.709 SDR, stereo 48 kHz, keeping its shape; compose fits it to the output frame.
 - Lay out title, caption and watermark text in a frontend Canvas and overlay it as a transparent PNG. Do not use FFmpeg `drawtext`.
 - Rust owns timing and frame sizes (`Composition::length`, `joins`, `clip_windows`, `SCENE_GAP`, `Shape::size`); `clipSpans`, `joins`, `FRAME` and `FPS` in `src/project.ts` and `src/scenes.ts` mirror it.
@@ -44,13 +41,14 @@ Personal macOS desktop app that stitches iPhone Live Photos into one MP4 with or
 
 ## Gotchas
 
+- `photos-helper` `list`, `download`, `thumbnails` and `durations` need a USB-connected, unlocked iPhone.
 - Homebrew's default `ffmpeg` has no `zscale`; P3 → BT.709 and HDR → SDR need it.
-- Live Photo MOVs are ~2 s, 1920×1440, VFR, mono and very quiet (−40 to −59 LUFS).
+- Live Photo MOVs are 0.7–2.9 s, 1920×1440, VFR, mono and very quiet (−40 to −59 LUFS).
 - Live Photos are SDR (P3, 8-bit). Only regular iPhone videos are HDR (HLG) and need tone mapping.
 - iPhone imports arriving as JPG or thumbnails: see README Usage.
 - WebKit can stall seeks on a long-paused `<video>`; `usePlayback` reloads it when no frame draws within 0.7 s; keep it.
 - "Invalid hook call" after adding a JS dependency: stale Vite cache; delete `node_modules/.vite`, restart `pnpm tauri dev`.
-- Dev and installed apps share one project; never run both.
+- Dev and installed apps share projects and cache; never run both.
 - Watermark font `src/assets/fonts/keshilu-pen-crane.woff` holds only 鴻鵠誌達; new `MARK_TEXT` needs a new subset.
 
 ## Read these only when relevant (Notion MCP)

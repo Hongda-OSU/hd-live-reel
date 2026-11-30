@@ -12,13 +12,11 @@ https://github.com/user-attachments/assets/bc3bb1f5-7fea-405b-acb8-a603cebc2cc3
 
 ## Features
 
-- Pick Live Photos and videos from a USB-connected iPhone, or drag them in from Finder
-- Tick photos, a whole day or scene at a time, and let on-device AI narrow them to a reel's worth, skipping Live Photos too short to show, with a reason and a score for each shot
+- Pick Live Photos and videos from a USB-connected iPhone or Finder, and let on-device AI narrow the ticked ones to a reel's worth, with a reason and a score for each shot
 - Keep each clip's original sound, loudness-matched, at a level you set, with an optional music track mixed in
-- Trim, reorder and replace clips; add a styled opening title, captions on single clips, a signature watermark, colour filters and transitions (dissolve, dip to black, push, zoom and more)
-- Keep every trip as its own project and reopen an earlier one from the File menu to change and export it again
-- Keep the look you like (title style, filter, transition, watermark, volumes) as your own default, so new projects start from it
+- Trim, reorder and replace clips; add a styled opening title, captions, a signature watermark, colour filters and transitions
 - Preview from the same FFmpeg pipeline as the export, with the clips on a timeline; export a 9:16 MP4 that WeChat plays directly
+- Keep every trip as its own project to reopen and export again, and your favourite look as the default new ones start from
 
 ## Tech Stack
 
@@ -59,9 +57,10 @@ The bundle is ad-hoc signed, so it opens on the Mac that built it. To make a ree
 
 1. Connect the iPhone with a cable and unlock it, or skip this and drag videos and Live Photos in from Finder.
 2. Add photos: tick a day or scene, optionally let AI pick from the ticked ones, then add them after the selected clip or at the end.
-3. The timeline under the preview holds the clips in order, each as wide as its length; the grid on the left (⌃⌘S hides it) shows them as pictures for finding one. Drag a clip in either (or press ⌥← / ⌥→) to move it; pick one to trim, caption or replace it on the settings panel's Clip page. The Text page sets the opening title and the look it shares with every caption; the others set the filter, transition, watermark and music.
-4. Export from the settings panel's Export page (⌘E opens it), which also names the file and picks its folder. Reels are saved to `~/Movies/HD Live Reel/` by default.
-5. Start the next trip with File › New Reel (⌘N); earlier ones stay under File › Open Recent Reel, newest trip first. The trash button above the clips (⇧⌘⌫) deletes the open project; the original photos and exported videos stay.
+3. Arrange: the timeline under the preview shows each clip as wide as its length, and the grid on the left (⌃⌘S hides it) shows them as pictures. Drag a clip in either, or press ⌥← / ⌥→, to move it.
+4. Edit: pick a clip to trim, caption or replace it on the settings panel's Clip page. The Text page sets the opening title and the caption style; the other pages set the filter, transition, watermark and music.
+5. Export from the settings panel's Export page (⌘E opens it), which also names the file and picks its folder. Reels are saved to `~/Movies/HD Live Reel/` by default.
+6. Start the next trip with File › New Reel (⌘N); earlier ones stay under File › Open Recent Reel, newest trip first. The trash button above the clips (⇧⌘⌫) deletes the open project; the original photos and exported videos stay.
 
 In the iPhone's Photos settings, set Transfer to Mac or PC to Keep Originals, or photos arrive as JPG. Also choose Download and Keep Originals: with Optimize iPhone Storage on, photos whose originals are only in iCloud don't show up over the cable.
 
