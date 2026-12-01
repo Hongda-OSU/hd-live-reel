@@ -69,7 +69,15 @@ const styles = stylex.create({
     borderBottomStyle: "solid",
     borderBottomColor: colors.border,
   },
+  // The title and the phone's status share one line.
+  titleRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    minWidth: 0,
+  },
   heading: {
+    flexShrink: 0,
     margin: 0,
     fontSize: 15,
   },
@@ -77,11 +85,19 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: 5,
+    minWidth: 0,
     height: 18,
     color: colors.muted,
     fontSize: 11,
   },
+  // A long error shortens instead of pushing into the filter.
+  deviceText: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
   dot: {
+    flexShrink: 0,
     width: 7,
     height: 7,
     borderRadius: "50%",
@@ -674,13 +690,15 @@ export function PickerSheet({
         {...stylex.props(styles.sheet, open && styles.open)}
       >
         <header {...stylex.props(styles.header)}>
-          <div>
+          <div {...stylex.props(styles.titleRow)}>
             <h2 {...stylex.props(styles.heading)}>从 iPhone 选择</h2>
             <span {...stylex.props(styles.device)}>
               <span {...stylex.props(styles.dot, library.state !== "ready" && styles.dotOff)} />
-              {library.state === "ready" && `已连接 · ${count?.toLocaleString()} 项`}
-              {(library.state === "loading" || library.state === "idle") && "正在读取…"}
-              {library.state === "error" && problemStatus(library.message)}
+              <span {...stylex.props(styles.deviceText)}>
+                {library.state === "ready" && `已连接 · ${count?.toLocaleString()} 项`}
+                {(library.state === "loading" || library.state === "idle") && "正在读取…"}
+                {library.state === "error" && problemStatus(library.message)}
+              </span>
             </span>
           </div>
           <Seg<Filter>
