@@ -19,10 +19,20 @@ import { AddClipsButton } from "./AddClipsButton";
 import { WarningIcon } from "./WarningIcon";
 
 const styles = stylex.create({
+  // Stays at the top while the cards scroll under it. It spans the
+  // sidebar's 10-point gutters too, so no card shows beside it, and is
+  // frosted like the sidebar. Above a dragged card (z-index 2).
   head: {
+    position: "sticky",
+    top: 0,
+    zIndex: 3,
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
+    marginInline: "-10px",
+    paddingInline: "10px",
+    backgroundColor: colors.sidebar,
+    backdropFilter: "blur(30px) saturate(1.6)",
   },
   // As much room above as below, which the selected card's ring needs,
   // so the buttons centre on the heading with no nudging.
