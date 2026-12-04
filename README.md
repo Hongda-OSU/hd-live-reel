@@ -70,7 +70,7 @@ For development, run it from source instead:
 pnpm tauri dev
 ```
 
-The development and installed apps share their projects and cache, so quit one before opening the other.
+The development and installed apps share their reel and cache, so quit one before opening the other.
 
 ## License
 

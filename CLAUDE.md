@@ -48,7 +48,7 @@ Personal macOS desktop app that stitches iPhone Live Photos into one MP4 with or
 - iPhone imports arriving as JPG or thumbnails: see README Usage.
 - WebKit can stall seeks on a long-paused `<video>`; `usePlayback` reloads it when no frame draws within 0.7 s; keep it.
 - "Invalid hook call" after adding a JS dependency: stale Vite cache; delete `node_modules/.vite`, restart `pnpm tauri dev`.
-- Dev and installed apps share projects and cache; never run both.
+- Dev and installed apps share data; never run both.
 - Watermark font `src/assets/fonts/keshilu-pen-crane.woff` holds only 鴻鵠誌達; new `MARK_TEXT` needs a new subset.
 
 ## Read these only when relevant (Notion MCP)
