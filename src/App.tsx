@@ -280,17 +280,13 @@ function App() {
     if (!project || switching.current) return;
     const unexported = project.clips.length > 0 && JSON.stringify(project) !== exported.current;
     if (how === "delete" || unexported) {
-      const confirmed = await ask(
-        how === "delete"
-          ? "片段和设置都会删掉，不能撤销。iPhone 里的原片和导出的视频不受影响。"
-          : "改动还没有导出，清空后不能恢复。",
-        {
-          title: how === "delete" ? `删除「${project.name.trim() || UNTITLED}」？` : "开始一个新片子？",
-          kind: "warning",
-          okLabel: how === "delete" ? "删除" : "清空",
-          cancelLabel: "取消",
-        },
-      );
+      const name = project.name.trim();
+      const confirmed = await ask(how === "delete" ? "不能撤销。" : "改动还没导出，会被清掉。", {
+        title: how === "delete" ? (name ? `删除「${name}」？` : "删除这个片子？") : "开始新片子？",
+        kind: "warning",
+        okLabel: how === "delete" ? "删除" : "清空",
+        cancelLabel: "取消",
+      });
       if (!confirmed) return;
     }
     switching.current = true;
