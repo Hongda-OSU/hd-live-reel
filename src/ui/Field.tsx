@@ -17,7 +17,7 @@ const styles = stylex.create({
   // Label beside the control, like a Mac inspector, so a page of
   // settings fits without scrolling.
   row: {
-    gridTemplateColumns: "52px minmax(0, 1fr)",
+    gridTemplateColumns: "60px minmax(0, 1fr)",
     alignItems: "center",
     columnGap: 8,
   },

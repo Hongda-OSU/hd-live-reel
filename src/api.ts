@@ -174,6 +174,8 @@ export interface Project {
   filter: Filter;
   audio: Audio;
   transition: Transition;
+  /** How fast Live Photos play, 0.5–1; videos always play as shot. */
+  liveSpeed: number;
   selection: { mode: "manual" | "ai"; targetSeconds: number };
   output: Output;
   watermark: Watermark;

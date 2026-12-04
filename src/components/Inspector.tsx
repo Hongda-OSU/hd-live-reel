@@ -37,6 +37,14 @@ const TRANSITIONS: [string, [Transition["type"], string, number][]][] = [
     ],
   ],
 ];
+/** Live Photo speeds offered; a project saved with another keeps it. */
+const LIVE_SPEEDS: [string, string][] = [
+  ["1", "原速"],
+  ["0.95", "0.95×"],
+  ["0.9", "0.9×"],
+  ["0.85", "0.85×"],
+];
+
 const TRANSITION_LENGTH = new Map(TRANSITIONS.flatMap(([, items]) => items.map(([type, , length]) => [type, length])));
 
 /** Common gaps between title and subtitle, in pixels at 1080 wide. */
@@ -212,6 +220,7 @@ interface Props {
   audio: Audio;
   filter: Filter;
   transition: Transition;
+  liveSpeed: number;
   watermark: Watermark;
   /** The page shown; the app turns to 这一段 when a clip is picked. */
   page: InspectorPage;
@@ -228,6 +237,7 @@ export function Inspector({
   audio,
   filter,
   transition,
+  liveSpeed,
   watermark,
   page,
   onPage,
@@ -430,8 +440,8 @@ export function Inspector({
               />
             </Field>
           </Group>
-          <Group title="转场">
-            <Field label="样式">
+          <Group title="节奏">
+            <Field label="转场">
               <Select<Transition["type"]>
                 label="转场"
                 options={[["none", "硬切"]]}
@@ -454,6 +464,18 @@ export function Inspector({
                 />
               </Field>
             )}
+            <Field label="Live Photo">
+              <Select<string>
+                label="Live Photo 速度"
+                options={
+                  LIVE_SPEEDS.some(([value]) => Number(value) === liveSpeed)
+                    ? LIVE_SPEEDS
+                    : [...LIVE_SPEEDS, [String(liveSpeed), `${liveSpeed}×`]]
+                }
+                value={LIVE_SPEEDS.find(([value]) => Number(value) === liveSpeed)?.[0] ?? String(liveSpeed)}
+                onChange={(value) => dispatch({ type: "setLiveSpeed", speed: Number(value) })}
+              />
+            </Field>
           </Group>
           <WatermarkGroup watermark={watermark} dispatch={dispatch} />
         </>

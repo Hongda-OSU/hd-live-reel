@@ -34,6 +34,10 @@ pub fn composition(project: &Project) -> Result<Composition, String> {
                 trim: (!whole).then_some((clip.trim_start, clip.trim_end)),
                 muted: clip.muted,
                 crop_offset: clip.crop_offset,
+                speed: match clip.kind {
+                    p::ClipKind::LivePhoto => project.live_speed,
+                    p::ClipKind::Video => 1.0,
+                },
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -328,6 +332,21 @@ mod tests {
             ai_reason: None,
             caption: None,
         }
+    }
+
+    #[test]
+    fn live_photos_take_the_project_speed_and_videos_play_as_shot() {
+        let mut video = clip((0.0, 2.0), false);
+        video.kind = ClipKind::Video;
+        let project = Project {
+            clips: vec![clip((0.4, 1.6), false), video],
+            live_speed: 0.9,
+            ..Default::default()
+        };
+        let composition = composition(&project).unwrap();
+        assert_eq!(composition.clips[0].speed, 0.9);
+        assert_eq!(composition.clips[1].speed, 1.0);
+        assert_eq!(composition.length(), 40.0 / 30.0 + 2.0);
     }
 
     #[test]

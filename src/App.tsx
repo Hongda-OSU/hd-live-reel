@@ -890,6 +890,7 @@ function App() {
             audio={project.audio}
             filter={project.filter}
             transition={project.transition}
+            liveSpeed={project.liveSpeed}
             watermark={project.watermark}
             page={inspectorPage}
             onPage={setInspectorPage}

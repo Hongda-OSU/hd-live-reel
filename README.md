@@ -58,7 +58,7 @@ The bundle is ad-hoc signed, so it opens on the Mac that built it. To make a ree
 1. Connect the iPhone with a cable and unlock it, or skip this and drag videos and Live Photos in from Finder.
 2. Add photos: tick a day or scene, optionally let AI pick from the ticked ones, then add them after the selected clip or at the end.
 3. Arrange: the timeline under the preview shows each clip as wide as its length, and the grid on the left (⌃⌘S hides it) shows them as pictures. Drag a clip in either, or press ⌥← / ⌥→, to move it.
-4. Edit: pick a clip to trim, caption, mute or replace it on the settings panel's Clip page. The Text page sets the opening title and the caption style; the other pages set the filter, transition, watermark and music.
+4. Edit: pick a clip to trim, caption, mute or replace it on the settings panel's Clip page. The Text page sets the opening title and the caption style; the other pages set the filter, transition, Live Photo speed, watermark and music.
 5. Export from the settings panel's Export page (⌘E opens it), which also names the file and picks its folder. Reels are saved to `~/Movies/HD Live Reel/` by default.
 6. Start the next trip with File › New Reel (⌘N); earlier ones stay under File › Open Recent Reel, newest trip first. The trash button above the clips (⇧⌘⌫) deletes the open project; the original photos and exported videos stay.
 

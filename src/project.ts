@@ -30,6 +30,7 @@ export type Action =
   | { type: "updateFilter"; patch: Partial<Filter> }
   | { type: "updateAudio"; patch: Partial<Audio> }
   | { type: "updateTransition"; patch: Partial<Transition> }
+  | { type: "setLiveSpeed"; speed: number }
   | { type: "updateOutput"; patch: Partial<Output> }
   | { type: "updateWatermark"; patch: Partial<Watermark> }
   /** The settings panel back to a new project's, keeping what was chosen
@@ -96,12 +97,14 @@ export function reducer(project: Project | null, action: Action): Project | null
       return { ...project, audio: { ...project.audio, ...action.patch } };
     case "updateTransition":
       return { ...project, transition: { ...project.transition, ...action.patch } };
+    case "setLiveSpeed":
+      return { ...project, liveSpeed: action.speed };
     case "updateOutput":
       return { ...project, output: { ...project.output, ...action.patch } };
     case "updateWatermark":
       return { ...project, watermark: { ...project.watermark, ...action.patch } };
     case "resetSettings": {
-      const { title, audio, filter, transition, output, watermark } = action.defaults;
+      const { title, audio, filter, transition, liveSpeed, output, watermark } = action.defaults;
       const { text, subtitle, textImage } = project.title;
       return {
         ...project,
@@ -109,6 +112,7 @@ export function reducer(project: Project | null, action: Action): Project | null
         audio: { ...audio, musicPath: project.audio.musicPath },
         filter,
         transition,
+        liveSpeed,
         output: { ...output, folder: project.output.folder },
         watermark: { ...watermark, text: project.watermark.text, image: project.watermark.image },
       };
@@ -117,6 +121,14 @@ export function reducer(project: Project | null, action: Action): Project | null
 }
 
 export const clipLength = (clip: Clip) => clip.trimEnd - clip.trimStart;
+
+/** Seconds `clip` holds the video: its trim, stretched when a slowed
+ * Live Photo and kept to whole frames, as `Segment::length` in Rust. */
+export function playedLength(project: Project, clip: Clip): number {
+  const speed = clip.kind === "livePhoto" ? project.liveSpeed : 1;
+  const shot = clipLength(clip);
+  return Math.abs(speed - 1) < 1e-9 ? shot : Math.round((shot / speed) * FPS) / FPS;
+}
 
 /** Its original went too when macOS cleared the cache; `load_project`
  * clears the intermediate's path then. */
@@ -182,7 +194,7 @@ const SHORTEST_JOIN = 0.1;
 export function joins(project: Project): number[] {
   const { clips, transition } = project;
   if (transition.type === "none" || transition.duration <= 0) return clips.slice(1).map(() => 0);
-  const room = (clip: Clip) => Math.max(0, (clipLength(clip) - CLEAR) / 2);
+  const room = (clip: Clip) => Math.max(0, (playedLength(project, clip) - CLEAR) / 2);
   return clips.slice(1).map((clip, i) => {
     const join = Math.floor(Math.min(transition.duration, room(clips[i]), room(clip)) * FPS + 1e-6) / FPS;
     return join < SHORTEST_JOIN ? 0 : join;
@@ -193,7 +205,9 @@ export function joins(project: Project): number[] {
  * the two clips it joins, so the boundary sits at its middle. */
 export function clipSpans(project: Project): number[] {
   const overlaps = joins(project);
-  return project.clips.map((clip, i) => clipLength(clip) - (i > 0 ? overlaps[i - 1] / 2 : 0) - (overlaps[i] ?? 0) / 2);
+  return project.clips.map(
+    (clip, i) => playedLength(project, clip) - (i > 0 ? overlaps[i - 1] / 2 : 0) - (overlaps[i] ?? 0) / 2,
+  );
 }
 
 /** Where `id` is fully on screen: its start, past the join into it. */
@@ -297,7 +311,7 @@ export function watermarkImageKey(watermark: Watermark, aspect: Aspect): string 
 
 /** Everything that changes the rendered video; previews re-run when it does. */
 export function renderKey(project: Project): string {
-  const { clips, title, filter, audio, transition, output, watermark } = project;
+  const { clips, title, filter, audio, transition, liveSpeed, output, watermark } = project;
   return JSON.stringify({
     clips: clips.map((c) => [
       c.normalizedPath,
@@ -313,6 +327,7 @@ export function renderKey(project: Project): string {
     filter,
     audio,
     transition,
+    liveSpeed,
   });
 }
 

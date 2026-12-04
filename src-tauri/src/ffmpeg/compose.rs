@@ -119,6 +119,8 @@ pub struct Segment {
     pub muted: bool,
     /// 0..1 along the axis that overflows when cropping; 0.5 is centred.
     pub crop_offset: f64,
+    /// Playback speed; 1 plays as shot, 0.9 stretches it to 1/0.9 as long.
+    pub speed: f64,
 }
 
 impl Segment {
@@ -130,15 +132,27 @@ impl Segment {
             trim: None,
             muted: false,
             crop_offset: 0.5,
+            speed: 1.0,
         }
     }
 
-    /// Seconds this segment plays for, after snapping trims to frames.
+    /// Seconds this segment plays for, after snapping trims to frames. A
+    /// slowed one is snapped again, so its picture and sound can both be
+    /// cut to the same whole number of frames.
     pub fn length(&self) -> f64 {
-        match self.trim {
+        let shot = match self.trim {
             Some((start, end)) => snap(end) - snap(start),
             None => self.duration,
+        };
+        if self.slowed() {
+            snap(shot / self.speed)
+        } else {
+            shot
         }
+    }
+
+    fn slowed(&self) -> bool {
+        (self.speed - 1.0).abs() > 1e-9
     }
 }
 
@@ -489,9 +503,19 @@ fn segment_filters(
 ) -> (String, String) {
     // Snap to whole frames so audio and video cut at the same instant.
     let trim = segment.trim.map(|(start, end)| (snap(start), snap(end)));
-    let cut = trim.map_or(String::new(), |(start, end)| {
+    let mut cut = trim.map_or(String::new(), |(start, end)| {
         format!("trim=start={start}:end={end},setpts=PTS-STARTPTS,")
     });
+    let length = segment.length();
+    if segment.slowed() {
+        // Stretched frames resample to the 30 fps every join expects; the
+        // cloned last frame and the cut make it exactly `length` long.
+        let speed = segment.speed;
+        let frames = (length * FPS as f64).round();
+        cut.push_str(&format!(
+            "setpts=PTS/{speed},fps={FPS},tpad=stop_mode=clone:stop=1,trim=end_frame={frames},"
+        ));
+    }
     let cover =
         format!("scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos");
     let contain = format!(
@@ -520,16 +544,28 @@ fn segment_filters(
     }
     let video = format!("s{i}v");
 
-    if trim.is_none() && !segment.muted {
+    if trim.is_none() && !segment.muted && !segment.slowed() {
         return (video, format!("{i}:a"));
     }
     let mut audio_chain = Vec::new();
     if let Some((start, end)) = trim {
+        audio_chain.push(format!(
+            "atrim=start={start}:end={end},asetpts=PTS-STARTPTS"
+        ));
+    }
+    if segment.slowed() {
+        // atempo keeps the pitch; pad and cut so the sound ends with the
+        // picture.
+        audio_chain.push(format!(
+            "atempo={},apad=whole_dur={length},atrim=end={length}",
+            segment.speed
+        ));
+    }
+    if trim.is_some() {
         // Trimming cuts off the click-guard fades normalize added; redo them.
         audio_chain.push(format!(
-            "atrim=start={start}:end={end},asetpts=PTS-STARTPTS,\
-             afade=t=in:d={EDGE_FADE},afade=t=out:st={:.4}:d={EDGE_FADE}",
-            end - start - EDGE_FADE
+            "afade=t=in:d={EDGE_FADE},afade=t=out:st={:.4}:d={EDGE_FADE}",
+            length - EDGE_FADE
         ));
     }
     if segment.muted {
@@ -793,6 +829,43 @@ mod tests {
     }
 
     #[test]
+    fn slowed_segments_last_longer_in_whole_frames() {
+        let mut composition = composition(None);
+        composition.clips[0] = Segment {
+            trim: Some((0.4, 1.6)),
+            speed: 0.9,
+            ..Segment::whole("a.mov".into(), 2.0)
+        };
+        composition.clips[1].speed = 0.9;
+        // 1.2 s → 40 frames; the untrimmed 2 s → 66.7, so 67 frames.
+        assert_eq!(composition.clips[0].length(), 40.0 / 30.0);
+        assert_eq!(composition.clips[1].length(), 67.0 / 30.0);
+        assert!((composition.length() - 107.0 / 30.0).abs() < 1e-9);
+
+        let graph = filter_graph(&composition, Quality::Export);
+        assert!(
+            graph.starts_with(
+                "[0:v]trim=start=0.4:end=1.6,setpts=PTS-STARTPTS,\
+                 setpts=PTS/0.9,fps=30,tpad=stop_mode=clone:stop=1,trim=end_frame=40,"
+            ),
+            "{graph}"
+        );
+        assert!(
+            graph.contains(&format!(
+                "[0:a]atrim=start=0.4:end=1.6,asetpts=PTS-STARTPTS,\
+                 atempo=0.9,apad=whole_dur={len},atrim=end={len},\
+                 afade=t=in:d=0.03,afade=t=out:st=1.3033:d=0.03[s0a];",
+                len = 40.0 / 30.0
+            )),
+            "{graph}"
+        );
+        assert!(
+            graph.contains("[1:a]atempo=0.9,apad=whole_dur="),
+            "an untrimmed slowed clip still slows its sound: {graph}"
+        );
+    }
+
+    #[test]
     fn trims_and_mutes_only_the_segments_that_ask() {
         let composition = Composition {
             watermark: None,
@@ -810,6 +883,7 @@ mod tests {
                     trim: Some((0.51, 1.5)),
                     muted: false,
                     crop_offset: 0.5,
+                    speed: 1.0,
                 },
                 Segment::whole("b.mov".into(), 2.0),
                 Segment {
@@ -818,6 +892,7 @@ mod tests {
                     trim: None,
                     muted: true,
                     crop_offset: 0.5,
+                    speed: 1.0,
                 },
             ],
             title: None,
@@ -1132,6 +1207,7 @@ mod tests {
                     trim: Some((0.5, 1.5)),
                     muted: false,
                     crop_offset: 0.5,
+                    speed: 1.0,
                 },
                 Segment {
                     path: clips[1].clone(),
@@ -1139,6 +1215,7 @@ mod tests {
                     trim: None,
                     muted: true,
                     crop_offset: 0.5,
+                    speed: 1.0,
                 },
             ],
             title: None,

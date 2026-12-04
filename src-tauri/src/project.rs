@@ -10,6 +10,10 @@ use serde::{Deserialize, Serialize};
 /// Bump when the format changes, and migrate older files in `load`.
 pub const VERSION: u32 = 1;
 
+/// Slowest Live Photo speed; slower stretches their 15 fps tails into
+/// visible stutter.
+pub const LIVE_SPEED_MIN: f64 = 0.5;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Project {
@@ -22,6 +26,9 @@ pub struct Project {
     pub filter: Filter,
     pub audio: Audio,
     pub transition: Transition,
+    /// How fast Live Photos play: 1 is as shot, 0.9 holds each a little
+    /// longer. Videos always play as shot.
+    pub live_speed: f64,
     pub selection: Selection,
     pub output: Output,
     pub watermark: Watermark,
@@ -37,6 +44,7 @@ impl Default for Project {
             filter: Filter::default(),
             audio: Audio::default(),
             transition: Transition::default(),
+            live_speed: 1.0,
             selection: Selection::default(),
             output: Output::default(),
             watermark: Watermark::default(),
@@ -453,6 +461,11 @@ impl Project {
         if self.transition.duration < 0.0 {
             return Err("transition cannot be negative".into());
         }
+        if !(LIVE_SPEED_MIN..=1.0).contains(&self.live_speed) {
+            return Err(format!(
+                "Live Photo speed must be between {LIVE_SPEED_MIN} and 1"
+            ));
+        }
         if self.title.line_gap < 0.0 {
             return Err("title line gap cannot be negative".into());
         }
@@ -506,6 +519,7 @@ impl Project {
                 ..Audio::default()
             },
             transition: self.transition.clone(),
+            live_speed: self.live_speed,
             output: Output {
                 folder: None,
                 ..self.output.clone()
@@ -855,6 +869,23 @@ mod tests {
         // A whole-clip caption has no time limit to check.
         project.clips[0].caption.as_mut().unwrap().show_for = None;
         project.validate().unwrap();
+    }
+
+    #[test]
+    fn live_speed_defaults_to_as_shot_and_is_kept() {
+        let mut project: Project = serde_json::from_str(DOC_EXAMPLE).unwrap();
+        assert_eq!(project.live_speed, 1.0, "older projects play as shot");
+
+        project.live_speed = 0.9;
+        let json = serde_json::to_value(&project).unwrap();
+        assert_eq!(json["liveSpeed"], 0.9);
+        assert_eq!(project.as_defaults().live_speed, 0.9);
+        project.validate().unwrap();
+
+        for speed in [0.3, 1.2] {
+            project.live_speed = speed;
+            assert!(project.validate().is_err(), "{speed}");
+        }
     }
 
     #[test]
