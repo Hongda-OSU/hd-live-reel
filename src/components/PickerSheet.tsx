@@ -5,12 +5,18 @@ import { groupDays, sceneLabel } from "../scenes";
 import { colors, layout, shadows } from "../tokens.stylex";
 import { useDragSelect } from "../hooks/useDragSelect";
 import type { Library } from "../hooks/useLibrary";
-import { Button, CheckCircle, checkState, Icon, Seg, ui, withStyle } from "../ui";
+import { Button, CheckCircle, checkState, Icon, ui, withStyle } from "../ui";
 import { AiPanel, TARGET } from "./AiPanel";
 import { PickerSidebar, type DayNode, type Focus, type SceneNode } from "./PickerSidebar";
 import { PickerStatus, problemStatus } from "./PickerStatus";
 
 type Filter = "all" | "live" | "video";
+
+const FILTERS: [Filter, string][] = [
+  ["all", "全部"],
+  ["live", "Live Photo"],
+  ["video", "视频"],
+];
 
 /** The "connected" dot breathes, like a Mac's sleep light. */
 const breathe = stylex.keyframes({
@@ -53,16 +59,14 @@ const styles = stylex.create({
     visibility: "visible",
     transitionDelay: "0s",
   },
-  // One row in three parts, like the Photos toolbar: where the photos come
-  // from, which kinds to show, and what to do with them.
+  // Where the photos come from on the left, what to do with them on the
+  // right; as tall as the window's toolbar, all in one text size.
   header: {
-    display: "grid",
-    gridTemplateColumns: "1fr auto 1fr",
+    display: "flex",
     alignItems: "center",
-    gap: 12,
-    paddingTop: "14px",
-    paddingRight: "20px",
-    paddingBottom: "12px",
+    gap: 8,
+    height: layout.toolbarHeight,
+    paddingRight: "12px",
     paddingLeft: "20px",
     borderBottomWidth: 1,
     borderBottomStyle: "solid",
@@ -72,22 +76,22 @@ const styles = stylex.create({
   titleRow: {
     display: "flex",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
+    flexGrow: 1,
     minWidth: 0,
   },
   heading: {
     flexShrink: 0,
     margin: 0,
-    fontSize: 15,
+    fontSize: 13,
+    fontWeight: 600,
   },
   device: {
     display: "flex",
     alignItems: "center",
-    gap: 5,
+    gap: 6,
     minWidth: 0,
-    height: 18,
     color: colors.muted,
-    fontSize: 11,
   },
   // A long error shortens instead of pushing into the filter.
   deviceText: {
@@ -97,8 +101,8 @@ const styles = stylex.create({
   },
   dot: {
     flexShrink: 0,
-    width: 7,
-    height: 7,
+    width: 6,
+    height: 6,
     borderRadius: "50%",
     backgroundColor: colors.success,
     animationName: {
@@ -115,24 +119,34 @@ const styles = stylex.create({
   },
   actions: {
     display: "flex",
-    justifyContent: "flex-end",
     alignItems: "center",
     gap: 8,
   },
-  // Rereading the phone is an action like the others, but a minor one.
+  // Rereading the phone belongs to its status, so it sits beside it.
   refresh: {
     display: "inline-flex",
     color: colors.muted,
   },
-  divider: {
-    width: 1,
-    height: 16,
-    backgroundColor: colors.border,
-  },
-  // Narrower wraps "Live Photo": each option carries the button's own
-  // padding, and the chosen one is bolder.
+  // Which kinds to show, as words at the end of the photos' heading:
+  // they filter that grid, not the whole sheet.
   filter: {
-    width: 240,
+    display: "flex",
+    gap: 16,
+    marginLeft: "auto",
+  },
+  filterOption: {
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: "transparent",
+    color: {
+      default: colors.muted,
+      ":hover": colors.text,
+    },
+    cursor: "pointer",
+  },
+  filterOn: {
+    color: colors.text,
+    fontWeight: 600,
   },
   hidden: {
     display: "none",
@@ -688,18 +702,6 @@ export function PickerSheet({
                 {library.state === "error" && problemStatus(library.message)}
               </span>
             </span>
-          </div>
-          <Seg<Filter>
-            options={[
-              ["all", "全部"],
-              ["live", "Live Photo"],
-              ["video", "视频"],
-            ]}
-            value={filter}
-            onChange={setFilter}
-            xstyle={styles.filter}
-          />
-          <div {...stylex.props(styles.actions)}>
             <Button
               variant="ghost"
               onClick={refresh}
@@ -713,7 +715,8 @@ export function PickerSheet({
                 </Icon>
               </span>
             </Button>
-            <span {...stylex.props(styles.divider)} />
+          </div>
+          <div {...stylex.props(styles.actions)}>
             <Button variant="ghost" onClick={onPickFiles} disabled={busy}>
               <Icon>
                 <path d="M1.8 4.2A1.2 1.2 0 0 1 3 3h3.2l1.5 1.6H13a1.2 1.2 0 0 1 1.2 1.2v6.2a1.2 1.2 0 0 1-1.2 1.2H3a1.2 1.2 0 0 1-1.2-1.2z" />
@@ -780,6 +783,21 @@ export function PickerSheet({
                     </span>
                   </>
                 )}
+                {/* Outside the day: with nothing of a kind, the words
+                  stay to switch back. */}
+                <span role="radiogroup" aria-label="显示" {...stylex.props(styles.filter)}>
+                  {FILTERS.map(([value, label]) => (
+                    <button
+                      key={value}
+                      role="radio"
+                      aria-checked={filter === value}
+                      onClick={() => setFilter(value)}
+                      {...stylex.props(styles.filterOption, filter === value && styles.filterOn)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </span>
               </div>
               <div ref={scroller} {...stylex.props(styles.scroll)}>
                 {shownScenes.map((scene) => (
