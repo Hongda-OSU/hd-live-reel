@@ -203,8 +203,12 @@ export const MEDIA_EXTENSIONS = ["mov", "mp4", "m4v", "heic", "heif", "jpg", "jp
 export const loadProject = () => invoke<Project>("load_project");
 export const saveProject = (project: Project) => invoke<void>("save_project", { project });
 
-/** Throws the open project away and starts an empty one. */
+/** Sets the open project aside and starts an empty one. */
 export const newReel = () => invoke<Project>("new_reel");
+/** The name of the reel set aside by `newReel`, while it can come back. */
+export const deletedReel = () => invoke<string | null>("deleted_reel");
+/** Brings the reel set aside back in place of the empty one. */
+export const restoreReel = () => invoke<Project>("restore_reel");
 /** A new project, for its default settings: the user's kept ones, or the
  * built-in ones when `factory`. */
 export const defaultProject = (factory = false) => invoke<Project>("default_project", { factory });

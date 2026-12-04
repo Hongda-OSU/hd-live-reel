@@ -113,7 +113,12 @@ async fn open_project(
         if store.has_unreadable_other(&save_to) {
             return Ok(project);
         }
-        let all = store.projects();
+        // The reel put aside can still be brought back, so its media stays.
+        let all: Vec<_> = store
+            .projects()
+            .into_iter()
+            .chain(store.deleted())
+            .collect();
         let used: Vec<&Path> = all.iter().flat_map(|(_, p)| p.media()).collect();
         if !project.clips.is_empty() {
             let _ = clips::prune(&media.join("originals"), &used);
@@ -126,23 +131,51 @@ async fn open_project(
     Ok(project)
 }
 
-/// Throws the open project away and starts an empty one from the
-/// user's kept settings.
+/// Puts the open project aside and starts an empty one from the user's
+/// kept settings.
 #[tauri::command]
 async fn new_reel(
     app: AppHandle,
     current: State<'_, CurrentProject>,
 ) -> Result<project::Project, String> {
-    let (path, project) = project_store(&app)?.start_over()?;
+    let open = current.0.lock().unwrap().clone();
+    let (path, project) = project_store(&app)?.start_over(open.as_deref())?;
+    open_project(&app, &current, path, project).await
+}
+
+/// The name of the reel put aside by `new_reel`, if it can be brought back.
+#[tauri::command]
+fn deleted_reel(app: AppHandle) -> Result<Option<String>, String> {
+    Ok(project_store(&app)?
+        .deleted()
+        .map(|(_, project)| project.name))
+}
+
+/// Brings the reel put aside back in place of the open, empty one.
+#[tauri::command]
+async fn restore_reel(
+    app: AppHandle,
+    current: State<'_, CurrentProject>,
+) -> Result<project::Project, String> {
+    let (path, project) = project_store(&app)?.restore()?;
     open_project(&app, &current, path, project).await
 }
 
 /// Writes the frontend's copy over the current project file.
 #[tauri::command]
-fn save_project(current: State<CurrentProject>, project: project::Project) -> Result<(), String> {
+fn save_project(
+    app: AppHandle,
+    current: State<CurrentProject>,
+    project: project::Project,
+) -> Result<(), String> {
     let current = current.0.lock().unwrap();
     let path = current.as_ref().ok_or("no project is open")?;
-    project::save(path, &project)
+    project::save(path, &project)?;
+    // Clips in the new reel mean it has started: the old one is gone for good.
+    if !project.clips.is_empty() {
+        project_store(&app)?.forget_deleted();
+    }
+    Ok(())
 }
 
 /// Photos, videos and Live Photos on the connected iPhone, newest first.
@@ -372,6 +405,8 @@ pub fn run() {
             load_project,
             save_project,
             new_reel,
+            deleted_reel,
+            restore_reel,
             default_project,
             save_defaults,
             list_iphone_media,

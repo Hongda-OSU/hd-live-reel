@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { getVersion } from "@tauri-apps/api/app";
 import { colors } from "../tokens.stylex";
-import { Icon } from "../ui";
+import { Button, Icon } from "../ui";
 
 const styles = stylex.create({
   // Two halves, like Xcode's welcome window: the ways in on the left,
@@ -93,6 +93,20 @@ const styles = stylex.create({
   version: {
     marginTop: 28,
   },
+  // One quiet line under the ways in, while a deleted reel can come back.
+  restore: {
+    display: "flex",
+    alignItems: "baseline",
+    gap: 8,
+    margin: 0,
+    marginTop: 18,
+    color: colors.muted,
+    fontSize: 12,
+  },
+  restoreName: {
+    color: colors.text,
+    fontWeight: 500,
+  },
   divider: {
     height: "min(380px, 60%)",
     backgroundColor: colors.border,
@@ -152,6 +166,9 @@ const STEPS = [
 ];
 
 interface Props {
+  /** The name of the reel deleted last, while it can be brought back. */
+  deleted: string | null;
+  onRestore: () => void;
   /** Opens the iPhone picker. */
   onAdd: () => void;
   /** Opens the file dialog. */
@@ -159,8 +176,9 @@ interface Props {
 }
 
 /** What an empty project shows in place of the editor: the app, the two
- * ways to bring photos in, and the three steps to a reel. */
-export function Welcome({ onAdd, onPickFiles }: Props) {
+ * ways to bring photos in, the reel deleted last while it can come back,
+ * and the three steps to a reel. */
+export function Welcome({ deleted, onRestore, onAdd, onPickFiles }: Props) {
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {
     getVersion().then(setVersion, () => {});
@@ -191,6 +209,20 @@ export function Welcome({ onAdd, onPickFiles }: Props) {
           note="文件或整个文件夹；也可以直接拖进窗口"
           onClick={onPickFiles}
         />
+        {deleted !== null && (
+          <p {...stylex.props(styles.restore, styles.inset)}>
+            {deleted.trim() ? (
+              <span>
+                刚才删除了 <span {...stylex.props(styles.restoreName)}>{deleted.trim()}</span>
+              </span>
+            ) : (
+              <span>刚才删除了一个片子</span>
+            )}
+            <Button variant="link" onClick={onRestore}>
+              恢复
+            </Button>
+          </p>
+        )}
         {version && <span {...stylex.props(styles.note, styles.version, styles.inset)}>版本 {version}</span>}
       </div>
       <div {...stylex.props(styles.divider)} />

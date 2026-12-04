@@ -679,14 +679,65 @@ impl Store {
             .collect()
     }
 
-    /// Throws the project away, with any an earlier version kept, and
-    /// starts an empty one from the user's kept settings. Their media
-    /// goes once the new project has clips (see `open_project`).
-    pub fn start_over(&self) -> Result<(PathBuf, Project), String> {
+    /// Where the last deleted project waits to be brought back.
+    fn deleted_dir(&self) -> PathBuf {
+        self.dir.join("deleted")
+    }
+
+    /// Puts the project at `open` aside if it has clips, in place of any
+    /// put aside before, throws away the rest (an earlier version kept
+    /// several) and starts an empty one from the user's kept settings.
+    /// The project put aside can be brought back until the next one gets
+    /// clips (see `forget_deleted`); its media stays until then.
+    pub fn start_over(&self, open: Option<&Path>) -> Result<(PathBuf, Project), String> {
+        let keep = open.filter(|path| load(path).is_ok_and(|p| !p.clips.is_empty()));
+        if let Some(path) = keep {
+            let aside = self.deleted_dir();
+            if aside.exists() {
+                std::fs::remove_dir_all(&aside).map_err(|e| e.to_string())?;
+            }
+            std::fs::create_dir_all(&aside).map_err(|e| e.to_string())?;
+            let name = path.file_name().ok_or("project has no file name")?;
+            std::fs::rename(path, aside.join(name)).map_err(|e| e.to_string())?;
+        }
         for path in self.files() {
             std::fs::remove_file(&path).map_err(|e| e.to_string())?;
         }
         self.create()
+    }
+
+    /// The project put aside by `start_over`, if there is one that opens.
+    pub fn deleted(&self) -> Option<(PathBuf, Project)> {
+        std::fs::read_dir(self.deleted_dir())
+            .ok()?
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+            .find_map(|path| load(&path).ok().map(|project| (path, project)))
+    }
+
+    /// Brings the project put aside back in place of the open, empty one
+    /// and remembers it as the one to reopen.
+    pub fn restore(&self) -> Result<(PathBuf, Project), String> {
+        let (from, project) = self.deleted().ok_or("no deleted reel to bring back")?;
+        for path in self.files() {
+            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+        }
+        let to = self
+            .dir
+            .join("projects")
+            .join(from.file_name().ok_or("project has no file name")?);
+        std::fs::create_dir_all(self.dir.join("projects")).map_err(|e| e.to_string())?;
+        std::fs::rename(&from, &to).map_err(|e| e.to_string())?;
+        self.forget_deleted();
+        self.remember(&to)?;
+        Ok((to, project))
+    }
+
+    /// Drops the project put aside, once the next one has clips; its media
+    /// goes at the next open.
+    pub fn forget_deleted(&self) {
+        let _ = std::fs::remove_dir_all(self.deleted_dir());
     }
 }
 
@@ -1094,7 +1145,7 @@ mod tests {
     }
 
     #[test]
-    fn starting_over_leaves_only_an_empty_project() {
+    fn starting_over_puts_the_last_reel_aside_until_the_next_has_clips() {
         let dir = temp_dir("reels");
         let store = Store::new(dir.clone());
         let clip = Clip {
@@ -1102,29 +1153,49 @@ mod tests {
             still_path: Some(PathBuf::from("/m/originals/a.heic")),
             ..clip_for_images()
         };
-        for name in ["Iowa", "Brown County"] {
+        let reel = |name: &str| {
             let (path, mut project) = store.create().unwrap();
             project.name = name.into();
             project.clips = vec![clip.clone()];
             save(&path, &project).unwrap();
-        }
+            path
+        };
+        let iowa = reel("Iowa");
+        let older = reel("Brown County");
         std::fs::write(dir.join("projects/1.json"), b"{ not json").unwrap();
-        let before = store.projects();
 
-        let (path, fresh) = store.start_over().unwrap();
-        let after = store.files();
-        let reopened = store.open_last().unwrap().0;
+        // Iowa is set aside; the other files, readable or not, go.
+        let (first, _) = store.start_over(Some(&iowa)).unwrap();
+        let after_first = (store.files(), store.deleted().map(|(_, p)| p.name));
+        // Starting over from the empty one keeps Iowa aside.
+        store.start_over(Some(&first)).unwrap();
+        let still = store.deleted().map(|(_, p)| p.name);
+        // Bringing it back replaces the empty one.
+        let (back, restored) = store.restore().unwrap();
+        let after_restore = (
+            store.files(),
+            store.deleted().is_none(),
+            store.open_last().unwrap().0,
+        );
+        // A second reel set aside replaces the first; clips in the next forget it.
+        store.start_over(Some(&back)).unwrap();
+        let replaced = store
+            .start_over(Some(&reel("Dunes")))
+            .map(|_| store.deleted().map(|(_, p)| p.name));
+        store.forget_deleted();
+        let forgotten = store.deleted().is_none();
         std::fs::remove_dir_all(&dir).unwrap();
 
-        assert_eq!(before.len(), 2, "unreadable files are left out");
-        assert_eq!(before[0].1.media().count(), 2);
-        assert!(fresh.clips.is_empty() && fresh.name.is_empty());
         assert_eq!(
-            after,
-            std::slice::from_ref(&path),
-            "the unreadable file goes too"
+            after_first,
+            (vec![first], Some("Iowa".to_string())),
+            "{older:?}"
         );
-        assert_eq!(reopened, path);
+        assert_eq!(still.as_deref(), Some("Iowa"));
+        assert_eq!(restored.name, "Iowa");
+        assert_eq!(after_restore, (vec![back.clone()], true, back));
+        assert_eq!(replaced.unwrap().as_deref(), Some("Dunes"));
+        assert!(forgotten);
     }
 
     fn clip_for_images() -> Clip {

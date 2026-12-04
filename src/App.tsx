@@ -6,7 +6,9 @@ import {
   addFileClips,
   addIphoneClips,
   defaultProject,
+  deletedReel,
   newReel,
+  restoreReel,
   saveDefaults,
   fileUrl,
   loadProject,
@@ -267,24 +269,27 @@ function App() {
     return () => clearTimeout(saveTimer.current);
   }, [project]);
 
-  /** The project as it was when last exported, so starting over only
-   * asks when there are changes no video has. */
-  const exported = useRef<string | null>(null);
+  /** The reel set aside by the last start-over, while the empty one is
+   * open: the start page offers it back. */
+  const [deleted, setDeleted] = useState<string | null>(null);
+  const empty = project !== null && project.clips.length === 0;
+  useEffect(() => {
+    if (empty) deletedReel().then(setDeleted, () => setDeleted(null));
+  }, [empty]);
 
-  /** Throws the open project away for an empty one and the start page.
-   * The trash button always asks; ⌘N only when there are changes since
-   * the last export. The pending save is dropped, as it would otherwise
-   * land in the new project's file. */
+  /** Sets the open project aside for an empty one and the start page. It
+   * can be brought back until the next reel gets clips, so only the trash
+   * button asks. The project is saved first, so it comes back as it was;
+   * its pending save is dropped, as it would land in the new file. */
   const switching = useRef(false);
   async function startOver(how: "delete" | "new") {
     if (!project || switching.current) return;
-    const unexported = project.clips.length > 0 && JSON.stringify(project) !== exported.current;
-    if (how === "delete" || unexported) {
+    if (how === "delete") {
       const name = project.name.trim();
-      const confirmed = await ask(how === "delete" ? "不能撤销。" : "改动还没导出，会被清掉。", {
-        title: how === "delete" ? (name ? `删除「${name}」？` : "删除这个片子？") : "开始新片子？",
+      const confirmed = await ask("可以在起始页恢复。", {
+        title: name ? `删除「${name}」？` : "删除这个片子？",
         kind: "warning",
-        okLabel: how === "delete" ? "删除" : "清空",
+        okLabel: "删除",
         cancelLabel: "取消",
       });
       if (!confirmed) return;
@@ -292,9 +297,9 @@ function App() {
     switching.current = true;
     try {
       clearTimeout(saveTimer.current);
+      await saveProject(project);
       const next = await newReel();
       firstState.current = true;
-      exported.current = null;
       adopt(next);
       setSelectedId(null);
       setTrimming(null);
@@ -305,6 +310,26 @@ function App() {
       exporter.reset();
     } catch (e) {
       await message(String(e), { title: "没能新建片子", kind: "error" });
+    } finally {
+      switching.current = false;
+    }
+  }
+
+  /** Brings the reel set aside back in place of the empty one. */
+  async function restoreDeleted() {
+    if (switching.current) return;
+    switching.current = true;
+    try {
+      clearTimeout(saveTimer.current);
+      const next = await restoreReel();
+      firstState.current = true;
+      adopt(next);
+      setSelectedId(next.clips[0]?.id ?? null);
+      setPickerOpen(false);
+      setDeleted(null);
+      exporter.reset();
+    } catch (e) {
+      await message(String(e), { title: "没能恢复片子", kind: "error" });
     } finally {
       switching.current = false;
     }
@@ -738,14 +763,6 @@ function App() {
   // The menu bar works over dialogs, so it waits for them to close.
   const exporter = useExport();
   const exporting = exporter.phase.step === "running";
-  // The project as exported needs no asking before starting over.
-  const exportedPath = exporter.phase.step === "done" ? exporter.phase.path : null;
-  const markExported = useEffectEvent(() => {
-    exported.current = JSON.stringify(project);
-  });
-  useEffect(() => {
-    if (exportedPath) markExported();
-  }, [exportedPath]);
   // Switching projects waits for work on the open one to finish.
   const busy = exporting || drop?.step === "adding";
   const idle = project !== null && !pickerOpen;
@@ -857,7 +874,12 @@ function App() {
           </aside>
         )}
         {project.clips.length === 0 ? (
-          <Welcome onAdd={() => openPicker()} onPickFiles={() => void pickFiles()} />
+          <Welcome
+            deleted={deleted}
+            onRestore={() => void restoreDeleted()}
+            onAdd={() => openPicker()}
+            onPickFiles={() => void pickFiles()}
+          />
         ) : trimClip ? (
           <TrimEditor key={trimClip.id} clip={trimClip} dispatch={dispatch} onDone={finishTrim} />
         ) : (
