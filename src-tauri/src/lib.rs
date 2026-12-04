@@ -122,96 +122,19 @@ async fn open_project(
         Ok(project)
     })
     .await?;
-    let left = current.0.lock().unwrap().replace(path.clone());
-    if let Some(left) = left.filter(|left| *left != path) {
-        discard_if_untouched(&left);
-    }
+    *current.0.lock().unwrap() = Some(path);
     Ok(project)
 }
 
-/// Deletes a project file that was left with no clips and no name: a
-/// new project nobody used, which the list of reels needn't show.
-fn discard_if_untouched(path: &Path) {
-    if project::load(path).is_ok_and(|p| p.clips.is_empty() && p.name.trim().is_empty()) {
-        let _ = std::fs::remove_file(path);
-    }
-}
-
-/// What the 打开最近的片子 menu lists for one project file.
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Reel {
-    id: String,
-    name: String,
-    /// When the first and last clips were taken (ISO 8601, UTC).
-    first_taken: Option<String>,
-    last_taken: Option<String>,
-    current: bool,
-}
-
-/// Every project that opens, newest trip first.
-#[tauri::command]
-fn list_reels(app: AppHandle, current: State<CurrentProject>) -> Result<Vec<Reel>, String> {
-    let open = current.0.lock().unwrap().clone();
-    Ok(project_store(&app)?
-        .projects()
-        .into_iter()
-        .map(|(path, project)| Reel {
-            id: project::id_of(&path),
-            first_taken: project.first_taken().map(str::to_string),
-            last_taken: project.last_taken().map(str::to_string),
-            current: open.as_deref() == Some(path.as_path()),
-            name: project.name,
-        })
-        .collect())
-}
-
-/// Starts a new, empty project from the user's kept settings.
+/// Throws the open project away and starts an empty one from the
+/// user's kept settings.
 #[tauri::command]
 async fn new_reel(
     app: AppHandle,
     current: State<'_, CurrentProject>,
 ) -> Result<project::Project, String> {
-    let (path, project) = project_store(&app)?.create()?;
+    let (path, project) = project_store(&app)?.start_over()?;
     open_project(&app, &current, path, project).await
-}
-
-/// Opens the project `id` from the list of reels.
-#[tauri::command]
-async fn open_reel(
-    app: AppHandle,
-    current: State<'_, CurrentProject>,
-    id: String,
-) -> Result<project::Project, String> {
-    let (path, project) = project_store(&app)?.open(&id)?;
-    open_project(&app, &current, path, project).await
-}
-
-/// Deletes project `id`; its media goes at the next open if no other
-/// project uses it. Deleting the open project opens the next in the list,
-/// or a new one, and returns it.
-#[tauri::command]
-async fn delete_reel(
-    app: AppHandle,
-    current: State<'_, CurrentProject>,
-    id: String,
-) -> Result<Option<project::Project>, String> {
-    let store = project_store(&app)?;
-    let path = store.path_of(&id)?;
-    let was_open = current.0.lock().unwrap().as_deref() == Some(path.as_path());
-    std::fs::remove_file(&path).map_err(|e| e.to_string())?;
-    if !was_open {
-        return Ok(None);
-    }
-    *current.0.lock().unwrap() = None;
-    let (path, project) = match store.projects().into_iter().next() {
-        Some((path, project)) => {
-            store.remember(&path)?;
-            (path, project)
-        }
-        None => store.create()?,
-    };
-    open_project(&app, &current, path, project).await.map(Some)
 }
 
 /// Writes the frontend's copy over the current project file.
@@ -448,10 +371,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_project,
             save_project,
-            list_reels,
             new_reel,
-            open_reel,
-            delete_reel,
             default_project,
             save_defaults,
             list_iphone_media,

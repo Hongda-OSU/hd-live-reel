@@ -659,71 +659,38 @@ impl Store {
             .map(|text| PathBuf::from(text.trim()))
     }
 
-    /// Every project that opens, newest trip first; projects with no
-    /// clips yet, which have no trip date, come before them.
+    /// Every project file that opens. There is one, the open project,
+    /// except where an earlier version kept several.
     pub fn projects(&self) -> Vec<(PathBuf, Project)> {
+        self.files()
+            .into_iter()
+            .filter_map(|path| load(&path).ok().map(|project| (path, project)))
+            .collect()
+    }
+
+    fn files(&self) -> Vec<PathBuf> {
         let Ok(entries) = std::fs::read_dir(self.dir.join("projects")) else {
             return Vec::new();
         };
-        let mut found: Vec<(PathBuf, Project)> = entries
+        entries
             .flatten()
             .map(|entry| entry.path())
             .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
-            .filter_map(|path| load(&path).ok().map(|project| (path, project)))
-            .collect();
-        found.sort_by(|(a_path, a), (b_path, b)| {
-            let (a_day, b_day) = (a.first_taken(), b.first_taken());
-            a_day
-                .is_some()
-                .cmp(&b_day.is_some())
-                .then(b_day.cmp(&a_day))
-                .then(b_path.cmp(a_path))
-        });
-        found
+            .collect()
     }
 
-    /// The file of project `id` (see `id_of`); only ids the store made,
-    /// so no other file can be named.
-    pub fn path_of(&self, id: &str) -> Result<PathBuf, String> {
-        if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
-            return Err(format!("not a project: {id}"));
+    /// Throws the project away, with any an earlier version kept, and
+    /// starts an empty one from the user's kept settings. Their media
+    /// goes once the new project has clips (see `open_project`).
+    pub fn start_over(&self) -> Result<(PathBuf, Project), String> {
+        for path in self.files() {
+            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
         }
-        Ok(self.dir.join("projects").join(format!("{id}.json")))
+        self.create()
     }
-
-    /// Project `id`, remembered as the one to reopen.
-    pub fn open(&self, id: &str) -> Result<(PathBuf, Project), String> {
-        let path = self.path_of(id)?;
-        let project = load(&path)?;
-        self.remember(&path)?;
-        Ok((path, project))
-    }
-}
-
-/// How the frontend names a project file: its stem, the time it was made.
-pub fn id_of(path: &Path) -> String {
-    path.file_stem()
-        .map(|stem| stem.to_string_lossy().into_owned())
-        .unwrap_or_default()
 }
 
 impl Project {
-    /// When the earliest clip was taken, as stored (ISO 8601, UTC).
-    pub fn first_taken(&self) -> Option<&str> {
-        self.clips
-            .iter()
-            .filter_map(|c| c.taken_at.as_deref())
-            .min()
-    }
-
-    /// When the latest clip was taken.
-    pub fn last_taken(&self) -> Option<&str> {
-        self.clips
-            .iter()
-            .filter_map(|c| c.taken_at.as_deref())
-            .max()
-    }
-
     /// Media files of ours the project uses: originals and music.
     pub fn media(&self) -> impl Iterator<Item = &Path> {
         self.clips
@@ -1127,46 +1094,37 @@ mod tests {
     }
 
     #[test]
-    fn lists_reels_newest_trip_first_and_opens_them_by_id() {
+    fn starting_over_leaves_only_an_empty_project() {
         let dir = temp_dir("reels");
         let store = Store::new(dir.clone());
-        let taken = |day: &str, file: &str| Clip {
-            taken_at: Some(format!("2026-{day}T15:00:00.000000Z")),
-            video_path: PathBuf::from(format!("/m/originals/{file}.mov")),
-            still_path: Some(PathBuf::from(format!("/m/originals/{file}.heic"))),
+        let clip = Clip {
+            video_path: PathBuf::from("/m/originals/a.mov"),
+            still_path: Some(PathBuf::from("/m/originals/a.heic")),
             ..clip_for_images()
         };
-        let mut made = Vec::new();
-        for (name, clips) in [
-            ("Iowa", vec![taken("11-01", "b"), taken("10-31", "a")]),
-            ("Brown County", vec![taken("11-28", "c")]),
-            ("", vec![]),
-        ] {
+        for name in ["Iowa", "Brown County"] {
             let (path, mut project) = store.create().unwrap();
             project.name = name.into();
-            project.clips = clips;
+            project.clips = vec![clip.clone()];
             save(&path, &project).unwrap();
-            made.push(path);
         }
         std::fs::write(dir.join("projects/1.json"), b"{ not json").unwrap();
+        let before = store.projects();
 
-        let names: Vec<String> = store.projects().into_iter().map(|(_, p)| p.name).collect();
-        let iowa = store.open(&id_of(&made[0])).unwrap().1;
+        let (path, fresh) = store.start_over().unwrap();
+        let after = store.files();
         let reopened = store.open_last().unwrap().0;
-        let refused = ["../defaults", "", "1x"].map(|id| store.open(id).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
 
+        assert_eq!(before.len(), 2, "unreadable files are left out");
+        assert_eq!(before[0].1.media().count(), 2);
+        assert!(fresh.clips.is_empty() && fresh.name.is_empty());
         assert_eq!(
-            names,
-            ["", "Brown County", "Iowa"],
-            "unreadable files are left out"
+            after,
+            std::slice::from_ref(&path),
+            "the unreadable file goes too"
         );
-        assert_eq!(iowa.first_taken(), Some("2026-10-31T15:00:00.000000Z"));
-        assert_eq!(iowa.last_taken(), Some("2026-11-01T15:00:00.000000Z"));
-        assert_eq!(reopened, made[0]);
-        assert_eq!(refused, [true; 3]);
-        let media: Vec<&Path> = iowa.media().collect();
-        assert_eq!(media.len(), 4, "{media:?}");
+        assert_eq!(reopened, path);
     }
 
     fn clip_for_images() -> Clip {

@@ -16,7 +16,7 @@ https://github.com/user-attachments/assets/bc3bb1f5-7fea-405b-acb8-a603cebc2cc3
 - Keep each clip's original sound, loudness-matched, at a level you set, mute any clip, and mix in an optional music track
 - Trim, reorder and replace clips; add a styled opening title, captions, a signature watermark, colour filters and transitions
 - Preview from the same FFmpeg pipeline as the export, with the clips on a timeline; export a 9:16 MP4 that WeChat plays directly
-- Keep every trip as its own project to reopen and export again, and your favourite look as the default new ones start from
+- One reel at a time, starting from your favourite look kept as the default
 
 ## Tech Stack
 
@@ -60,7 +60,7 @@ The bundle is ad-hoc signed, so it opens on the Mac that built it. To make a ree
 3. Arrange: the timeline under the preview shows each clip as wide as its length, and the grid on the left (⌃⌘S hides it) shows them as pictures. Drag a clip in either, or press ⌥← / ⌥→, to move it.
 4. Edit: pick a clip to trim, caption, mute or replace it on the settings panel's Clip page. The Text page sets the opening title and the caption style; the other pages set the filter, transition, Live Photo speed, watermark and music.
 5. Export from the settings panel's Export page (⌘E opens it), which also names the file and picks its folder. Reels are saved to `~/Movies/HD Live Reel/` by default.
-6. Start the next trip with File › New Reel (⌘N); earlier ones stay under File › Open Recent Reel, newest trip first. The trash button above the clips (⇧⌘⌫) deletes the open project; the original photos and exported videos stay.
+6. Start the next trip with File › New Reel (⌘N), or delete the reel with the trash button above the clips (⇧⌘⌫); both clear it and return to the start page. ⌘N asks first only if there are changes not yet exported. The original photos and exported videos stay.
 
 In the iPhone's Photos settings, set Transfer to Mac or PC to Keep Originals, or photos arrive as JPG. Also choose Download and Keep Originals: with Optimize iPhone Storage on, photos whose originals are only in iCloud don't show up over the cable.
 

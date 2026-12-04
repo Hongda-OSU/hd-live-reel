@@ -6,10 +6,7 @@ import {
   addFileClips,
   addIphoneClips,
   defaultProject,
-  deleteReel,
-  listReels,
   newReel,
-  openReel,
   saveDefaults,
   fileUrl,
   loadProject,
@@ -21,7 +18,6 @@ import {
   type Clip,
   type ClipsProgress,
   type Project,
-  type Reel,
 } from "./api";
 import { DropOverlay, type Drop } from "./components/DropOverlay";
 import { ExportPanel } from "./components/ExportPanel";
@@ -225,11 +221,6 @@ function App() {
   const [inspectorPage, setInspectorPage] = useState<InspectorPage>("title");
   const [sidebarOpen, setSidebarOpen] = useState(() => readSidebarOpen());
   const { library, thumbs, refresh, loadThumbs } = useLibrary();
-  /** Every project, for 文件 › 打开最近的片子. */
-  const [reels, setReels] = useState<Reel[]>([]);
-  const refreshReels = useCallback(() => {
-    listReels().then(setReels, () => {});
-  }, []);
 
   // ---------- load + autosave ----------
   /** Title fields the current `textImage` was rendered from. */
@@ -258,11 +249,9 @@ function App() {
       .then((loaded) => {
         adopt(loaded);
         setSelectedId(loaded.clips[0]?.id ?? null);
-        if (loaded.clips.length === 0) setPickerOpen(true);
-        refreshReels();
       })
       .catch((e) => setLoadError(String(e)));
-  }, [refreshReels]);
+  }, []);
 
   const firstState = useRef(true);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -274,43 +263,56 @@ function App() {
     }
     saveTimer.current = setTimeout(() => {
       saveProject(project)
-        .then(() => {
-          setSaveError(null);
-          // Its name and days label it in the menu.
-          refreshReels();
-        })
+        .then(() => setSaveError(null))
         .catch((e) => setSaveError(String(e)));
     }, SAVE_DELAY);
     return () => clearTimeout(saveTimer.current);
-  }, [project, refreshReels]);
+  }, [project]);
 
-  /** Leaves the open project for the one `load` opens: saves it first,
-   * and drops its pending save, which would otherwise land in the next
-   * project's file. `load` gives null when the open one stays. */
+  /** The project as it was when last exported, so starting over only
+   * asks when there are changes no video has. */
+  const exported = useRef<string | null>(null);
+
+  /** Throws the open project away for an empty one and the start page.
+   * The trash button always asks; ⌘N only when there are changes since
+   * the last export. The pending save is dropped, as it would otherwise
+   * land in the new project's file. */
   const switching = useRef(false);
-  async function switchReel(load: () => Promise<Project | null>) {
+  async function startOver(how: "delete" | "new") {
     if (!project || switching.current) return;
+    const unexported = project.clips.length > 0 && JSON.stringify(project) !== exported.current;
+    if (how === "delete" || unexported) {
+      const confirmed = await ask(
+        how === "delete"
+          ? "片段和设置都会删掉，不能撤销。iPhone 里的原片和导出的视频不受影响。"
+          : "改动还没有导出，清空后不能恢复。",
+        {
+          title: how === "delete" ? `删除「${project.name.trim() || UNTITLED}」？` : "开始一个新片子？",
+          kind: "warning",
+          okLabel: how === "delete" ? "删除" : "清空",
+          cancelLabel: "取消",
+        },
+      );
+      if (!confirmed) return;
+    }
     switching.current = true;
     try {
       clearTimeout(saveTimer.current);
-      await saveProject(project);
-      const next = await load();
-      if (next) {
-        firstState.current = true;
-        adopt(next);
-        setSelectedId(next.clips[0]?.id ?? null);
-        setTrimming(null);
-        setReplacing(null);
-        setAddError(null);
-        setPickerOpen(next.clips.length === 0);
-        // A finished export's message was about the project just left.
-        exporter.reset();
-      }
+      const next = await newReel();
+      firstState.current = true;
+      exported.current = null;
+      adopt(next);
+      setSelectedId(null);
+      setTrimming(null);
+      setReplacing(null);
+      setAddError(null);
+      setPickerOpen(false);
+      // A finished export's message was about the project just left.
+      exporter.reset();
     } catch (e) {
-      await message(String(e), { title: "没能打开片子", kind: "error" });
+      await message(String(e), { title: "没能新建片子", kind: "error" });
     } finally {
       switching.current = false;
-      refreshReels();
     }
   }
 
@@ -591,19 +593,6 @@ function App() {
     return () => void stop.then((unlisten) => unlisten());
   }, [addFiles]);
 
-  /** Asks, then deletes the open project and opens the newest trip left. */
-  async function removeReel() {
-    const open = reels.find((reel) => reel.current);
-    if (!project || !open) return;
-    const confirmed = await ask("片段和设置都会删掉，不能撤销。iPhone 里的原片和导出的视频不受影响。", {
-      title: `删除「${project.name.trim() || UNTITLED}」？`,
-      kind: "warning",
-      okLabel: "删除",
-      cancelLabel: "取消",
-    });
-    if (confirmed) await switchReel(() => deleteReel(open.id));
-  }
-
   /** Keeps this project's looks as where new projects start. */
   async function keepDefaults() {
     if (!project) return;
@@ -746,6 +735,14 @@ function App() {
   // The menu bar works over dialogs, so it waits for them to close.
   const exporter = useExport();
   const exporting = exporter.phase.step === "running";
+  // The project as exported needs no asking before starting over.
+  const exportedPath = exporter.phase.step === "done" ? exporter.phase.path : null;
+  const markExported = useEffectEvent(() => {
+    exported.current = JSON.stringify(project);
+  });
+  useEffect(() => {
+    if (exportedPath) markExported();
+  }, [exportedPath]);
   // Switching projects waits for work on the open one to finish.
   const busy = exporting || drop?.step === "adding";
   const idle = project !== null && !pickerOpen;
@@ -758,28 +755,25 @@ function App() {
       keep: idle && clipCount > 0 && !exporting,
       reset: idle && clipCount > 0 && !exporting,
       factory: idle && clipCount > 0 && !exporting,
-      // Deleting the only, empty project would just make another.
-      remove: idle && !busy && (clipCount > 0 || reels.length > 1),
-      new: idle && !busy,
-      open: idle && !busy,
+      // An empty project is already a new one.
+      new: idle && !busy && clipCount > 0,
+      remove: idle && !busy && clipCount > 0,
       first: canMove,
       last: canMove,
       sidebar: clipCount > 0,
     },
     sidebarOpen,
-    reels,
     (command) => {
       if (command === "sidebar") toggleSidebar();
       else if (command === "add") openPicker();
       else if (command === "export") setInspectorPage("export");
-      else if (command === "new") void switchReel(newReel);
-      else if (command === "remove") void removeReel();
+      else if (command === "new") void startOver("new");
+      else if (command === "remove") void startOver("delete");
       else if (command === "keep") void keepDefaults();
       else if (command === "reset") void resetSettings(false);
       else if (command === "factory") void resetSettings(true);
       else moveSelected({ to: command === "first" ? 0 : clipCount - 1 });
     },
-    (id) => void switchReel(() => openReel(id)),
   );
 
   if (loadError) return <p {...stylex.props(styles.fatal)}>无法打开工程：{loadError}</p>;
@@ -841,8 +835,8 @@ function App() {
               onSelect={pickClip}
               onMove={(from, to) => dispatch({ type: "moveClip", from, to })}
               onAdd={(after) => openPicker(after ? selectedId : null)}
-              onRemove={() => void removeReel()}
-              canRemove={!busy && (clipCount > 0 || reels.length > 1)}
+              onRemove={() => void startOver("delete")}
+              canRemove={!busy}
               onHide={toggleSidebar}
             />
           </aside>
