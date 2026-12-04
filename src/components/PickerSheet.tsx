@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { aiSelect, type AiReason, type AiVerdict, type ClipsProgress, type MediaItem } from "../api";
-import { normalizingLabel } from "../project";
+import { aiSelect, type AiReason, type AiVerdict, type MediaItem } from "../api";
 import { groupDays, sceneLabel } from "../scenes";
 import { colors, layout, shadows } from "../tokens.stylex";
 import { useDragSelect } from "../hooks/useDragSelect";
@@ -377,7 +376,6 @@ interface Props {
   thumbs: Record<string, string>;
   /** Ids of the photos and videos already in the project. */
   added: Set<string>;
-  adding: ClipsProgress | "starting" | null;
   error: string | null;
   /** Rereads the phone; `quiet` keeps what is shown until it answers. */
   onRefresh: (quiet?: boolean) => void;
@@ -465,18 +463,11 @@ function explainReason(reason: AiReason): [string, string] {
   }
 }
 
-function progressLabel(adding: Props["adding"]): string {
-  if (adding === "starting") return "正在准备…";
-  if (!adding) return "";
-  return adding.stage === "downloading" ? `正在从 iPhone 复制 ${adding.total} 项…` : normalizingLabel(adding);
-}
-
 export function PickerSheet({
   open,
   library,
   thumbs,
   added,
-  adding,
   error,
   onRefresh,
   onLoadThumbs,
@@ -664,7 +655,7 @@ export function PickerSheet({
     }
   }
 
-  const busy = adding !== null || ai.busy;
+  const busy = ai.busy;
 
   // While the phone can't be read, try again every few seconds, quietly, so
   // the photos appear on their own once it is unlocked or plugged in.
@@ -674,10 +665,7 @@ export function PickerSheet({
     return () => clearTimeout(timer);
   }, [open, library, onRefresh]);
   /** Errors and progress take the selection summary's place. */
-  const status =
-    error ??
-    ai.error ??
-    (ai.busy ? "AI 正在挑选…（第一次要先从 iPhone 读取缩略图）" : busy ? progressLabel(adding) : null);
+  const status = error ?? ai.error ?? (ai.busy ? "AI 正在挑选…（第一次要先从 iPhone 读取缩略图）" : null);
   const count = library.state === "ready" ? library.items.length : null;
 
   return (

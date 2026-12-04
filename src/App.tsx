@@ -16,7 +16,6 @@ import {
   saveTitleImage,
   MEDIA_EXTENSIONS,
   type Clip,
-  type ClipsProgress,
   type Project,
 } from "./api";
 import { DropOverlay, type Drop } from "./components/DropOverlay";
@@ -211,7 +210,6 @@ function App() {
   const [pickerOpen, setPickerOpen] = useState(false);
   /** The clip being swapped for another photo, while picking it. */
   const [replacing, setReplacing] = useState<string | null>(null);
-  const [adding, setAdding] = useState<ClipsProgress | "starting" | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
   const [preview, setPreview] = useState<Preview>({ url: null, busy: false, error: null });
@@ -470,35 +468,47 @@ function App() {
     } else setSelectedId((current) => current ?? clips[0]?.id ?? null);
   }, []);
 
+  /** Closes the picker for the progress card, which follows the clips
+   * being prepared until the caller takes it down. */
+  const showAdding = useCallback(async () => {
+    setPickerOpen(false);
+    setAddError(null);
+    setDrop({ step: "adding", progress: null });
+    return onClipsProgress((progress) => setDrop({ step: "adding", progress }));
+  }, []);
+
+  /** A failed copy from the phone (say it was locked) goes back to the
+   * picker, which still has the photos ticked, to try again. */
+  const backToPicker = useCallback((e: unknown) => {
+    setDrop(null);
+    setAddError(String(e));
+    setPickerOpen(true);
+  }, []);
+
   const addClips = useCallback(
     async (ids: string[], after?: string | null) => {
-      setAdding("starting");
-      setAddError(null);
-      const unlisten = await onClipsProgress(setAdding);
+      const unlisten = await showAdding();
       try {
         const clips = await addIphoneClips(ids);
         dispatch({ type: "addClips", clips, after });
         showInserted(clips, after);
-        setPickerOpen(false);
+        setDrop(null);
       } catch (e) {
-        setAddError(String(e));
+        backToPicker(e);
       } finally {
         unlisten();
-        setAdding(null);
       }
     },
-    [showInserted],
+    [showInserted, showAdding, backToPicker],
   );
 
   const addFiles = useCallback(
     async (paths: string[], after?: string | null) => {
-      setDrop({ step: "adding", progress: null });
-      const unlisten = await onClipsProgress((progress) => setDrop({ step: "adding", progress }));
+      const unlisten = await showAdding();
       try {
         const { clips, skippedStills } = await addFileClips(paths);
         dispatch({ type: "addClips", clips, after });
         showInserted(clips, after);
-        if (clips.length) setPickerOpen(false);
         const skipped = skippedStills ? `跳过了 ${skippedStills} 张没有配对视频的静态照片。` : "";
         if (clips.length === 0) setDrop({ step: "message", text: skipped || "没有找到视频或 Live Photo。" });
         else setDrop(skipped ? { step: "message", text: `已添加 ${clips.length} 段，${skipped}` } : null);
@@ -508,7 +518,7 @@ function App() {
         unlisten();
       }
     },
-    [showInserted],
+    [showInserted, showAdding],
   );
 
   /** Adds files from the Mac, or with `replace` puts the first in that
@@ -526,23 +536,20 @@ function App() {
 
   /** Swaps clip `id` for a photo from the phone, keeping its place. */
   async function replaceFromPhone(id: string, ids: string[]) {
-    setAdding("starting");
-    setAddError(null);
-    const unlisten = await onClipsProgress(setAdding);
+    const unlisten = await showAdding();
     try {
       const [clip] = await addIphoneClips(ids.slice(0, 1));
       if (clip) replaceWith(id, clip);
+      setDrop(null);
     } catch (e) {
-      setAddError(String(e));
+      backToPicker(e);
     } finally {
       unlisten();
-      setAdding(null);
     }
   }
 
   async function replaceFromFiles(id: string, paths: string[]) {
-    setDrop({ step: "adding", progress: null });
-    const unlisten = await onClipsProgress((progress) => setDrop({ step: "adding", progress }));
+    const unlisten = await showAdding();
     try {
       const { clips, skippedStills } = await addFileClips(paths);
       if (clips.length === 0) {
@@ -581,7 +588,7 @@ function App() {
 
   // Files dragged from Finder anywhere onto the window.
   const busyAdding = useRef(false);
-  busyAdding.current = adding !== null || drop?.step === "adding";
+  busyAdding.current = drop?.step === "adding";
   useEffect(() => {
     const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
       if (busyAdding.current) return;
@@ -928,7 +935,6 @@ function App() {
         library={library}
         thumbs={thumbs}
         added={added}
-        adding={adding}
         error={addError}
         onRefresh={refresh}
         onLoadThumbs={loadThumbs}
