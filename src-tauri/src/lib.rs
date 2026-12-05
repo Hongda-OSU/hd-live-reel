@@ -122,6 +122,17 @@ async fn open_project(
         let used: Vec<&Path> = all.iter().flat_map(|(_, p)| p.media()).collect();
         if !project.clips.is_empty() {
             let _ = clips::prune(&media.join("originals"), &used);
+            // Intermediates outlive their clips otherwise; macOS clears
+            // the cache only when the disk runs low.
+            let normalized = all
+                .iter()
+                .flat_map(|(_, p)| &p.clips)
+                .filter_map(|clip| clip.normalized_path.as_deref());
+            let copies: Vec<_> = normalized.clone().map(render::preview_copy_path).collect();
+            let keep: Vec<&Path> = normalized
+                .chain(copies.iter().map(PathBuf::as_path))
+                .collect();
+            let _ = clips::prune(&cache.join("clips"), &keep);
         }
         let _ = clips::prune(&media.join("music"), &used);
         Ok(project)

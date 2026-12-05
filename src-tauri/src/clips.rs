@@ -381,10 +381,9 @@ pub fn restore(clips: &mut [Clip], cache: &Path, originals: &Path) -> Result<boo
 }
 
 /// Deletes the files under `dir` that are not in `keep`, then the folders
-/// left empty; returns how many files went. For the app's own copies of
-/// media (iPhone downloads, imported music), which only the one project
-/// refers to, so they don't pile up once clips are removed. A missing
-/// `dir` is fine.
+/// left empty; returns how many files went. For what only the app's own
+/// reels refer to (iPhone downloads, imported music, intermediates), so it
+/// doesn't pile up once clips are removed. A missing `dir` is fine.
 pub fn prune(dir: &Path, keep: &[&Path]) -> Result<usize, String> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Ok(0);

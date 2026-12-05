@@ -206,9 +206,15 @@ fn use_preview_copies(segments: &mut [Segment]) {
     });
 }
 
-/// `<intermediate>.preview.mov` beside the intermediate, made if needed.
+/// Where the 720p copy of an intermediate goes: beside it, as
+/// `<intermediate>.preview.mov`.
+pub fn preview_copy_path(full: &Path) -> PathBuf {
+    full.with_extension("preview.mov")
+}
+
+/// The intermediate's 720p copy, made if needed.
 fn preview_copy(full: &Path) -> Option<PathBuf> {
-    let copy = full.with_extension("preview.mov");
+    let copy = preview_copy_path(full);
     let modified = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
     if modified(&copy).is_some_and(|made| Some(made) >= modified(full)) {
         return Some(copy);
