@@ -174,14 +174,25 @@ const styles = stylex.create({
     gridTemplateRows: "auto 1fr",
     minHeight: 0,
   },
-  // A heading over the grid rather than a bar: no rule, so the one line
-  // of text doesn't read as an empty toolbar.
+  // A heading over the grid rather than a bar: no rule at rest, so the one
+  // line of text doesn't read as an empty toolbar. Its bottom padding keeps
+  // scrolled photos from being cut right under the text.
   paneHead: {
     display: "flex",
     alignItems: "baseline",
     gap: 8,
     paddingTop: "16px",
+    paddingBottom: "12px",
     paddingInline: "20px",
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: "transparent",
+    transition: "border-color 0.15s",
+  },
+  // Once photos slide under the heading, a rule marks the edge, as macOS
+  // does over scrolled content.
+  paneHeadScrolled: {
+    borderBottomColor: colors.border,
   },
   crumb: {
     color: colors.muted,
@@ -208,7 +219,8 @@ const styles = stylex.create({
   },
   scroll: {
     overflowY: "auto",
-    paddingBlock: "14px",
+    paddingTop: "2px",
+    paddingBottom: "14px",
     paddingInline: "20px",
   },
   sceneRow: {
@@ -563,6 +575,7 @@ export function PickerSheet({
     [days, filter],
   );
   const scroller = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
   const [focus, setFocus] = useState<Focus | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // The newest day until one is chosen, or when the chosen one is gone.
@@ -777,7 +790,7 @@ export function PickerSheet({
               onToggle={toggleGroup}
             />
             <div {...stylex.props(styles.pane)}>
-              <div {...stylex.props(styles.paneHead)}>
+              <div {...stylex.props(styles.paneHead, scrolled && styles.paneHeadScrolled)}>
                 {shownDay && shownScene && (
                   <>
                     <span {...stylex.props(styles.crumb)}>{shownDay.label}</span>
@@ -811,7 +824,11 @@ export function PickerSheet({
                   ))}
                 </span>
               </div>
-              <div ref={scroller} {...stylex.props(styles.scroll)}>
+              <div
+                ref={scroller}
+                onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
+                {...stylex.props(styles.scroll)}
+              >
                 {shownScenes.map((scene) => (
                   <SceneSection
                     key={scene.key}
