@@ -18,6 +18,7 @@ import {
   saveTitleImage,
   MEDIA_EXTENSIONS,
   type Clip,
+  type ClipsProgress,
   type Project,
 } from "./api";
 import { DropOverlay, type Drop } from "./components/DropOverlay";
@@ -212,6 +213,7 @@ function App() {
   const [pickerOpen, setPickerOpen] = useState(false);
   /** The clip being swapped for another photo, while picking it. */
   const [replacing, setReplacing] = useState<string | null>(null);
+  const [adding, setAdding] = useState<ClipsProgress | "starting" | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
   const [preview, setPreview] = useState<Preview>({ url: null, busy: false, error: null });
@@ -498,29 +500,26 @@ function App() {
     return onClipsProgress((progress) => setDrop({ step: "adding", progress }));
   }, []);
 
-  /** A failed copy from the phone (say it was locked) goes back to the
-   * picker, which still has the photos ticked, to try again. */
-  const backToPicker = useCallback((e: unknown) => {
-    setDrop(null);
-    setAddError(String(e));
-    setPickerOpen(true);
-  }, []);
-
+  /** Copies from the phone keep the picker open and show their progress
+   * in its footer; a failure stays there with the photos still ticked. */
   const addClips = useCallback(
     async (ids: string[], after?: string | null) => {
-      const unlisten = await showAdding();
+      setAdding("starting");
+      setAddError(null);
+      const unlisten = await onClipsProgress(setAdding);
       try {
         const clips = await addIphoneClips(ids);
         dispatch({ type: "addClips", clips, after });
         showInserted(clips, after);
-        setDrop(null);
+        setPickerOpen(false);
       } catch (e) {
-        backToPicker(e);
+        setAddError(String(e));
       } finally {
         unlisten();
+        setAdding(null);
       }
     },
-    [showInserted, showAdding, backToPicker],
+    [showInserted],
   );
 
   const addFiles = useCallback(
@@ -557,15 +556,17 @@ function App() {
 
   /** Swaps clip `id` for a photo from the phone, keeping its place. */
   async function replaceFromPhone(id: string, ids: string[]) {
-    const unlisten = await showAdding();
+    setAdding("starting");
+    setAddError(null);
+    const unlisten = await onClipsProgress(setAdding);
     try {
       const [clip] = await addIphoneClips(ids.slice(0, 1));
       if (clip) replaceWith(id, clip);
-      setDrop(null);
     } catch (e) {
-      backToPicker(e);
+      setAddError(String(e));
     } finally {
       unlisten();
+      setAdding(null);
     }
   }
 
@@ -609,7 +610,7 @@ function App() {
 
   // Files dragged from Finder anywhere onto the window.
   const busyAdding = useRef(false);
-  busyAdding.current = drop?.step === "adding";
+  busyAdding.current = adding !== null || drop?.step === "adding";
   useEffect(() => {
     const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
       if (busyAdding.current) return;
@@ -764,7 +765,7 @@ function App() {
   const exporter = useExport();
   const exporting = exporter.phase.step === "running";
   // Switching projects waits for work on the open one to finish.
-  const busy = exporting || drop?.step === "adding";
+  const busy = exporting || adding !== null || drop?.step === "adding";
   const idle = project !== null && !pickerOpen;
   const clipCount = project?.clips.length ?? 0;
   const canMove = idle && clipCount > 1 && project!.clips.some((c) => c.id === selectedId);
@@ -953,6 +954,7 @@ function App() {
         library={library}
         thumbs={thumbs}
         added={added}
+        adding={adding}
         error={addError}
         onRefresh={refresh}
         onLoadThumbs={loadThumbs}
