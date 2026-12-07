@@ -6,7 +6,10 @@ import { Button, ui, withStyle } from "../ui";
 /** What the window shows while files are dragged in, or clips from the
  * phone or the Mac are prepared. */
 export type Drop =
-  { step: "hover" } | { step: "adding"; progress: ClipsProgress | null } | { step: "message"; text: string };
+  /** `into`: the lost clip, e.g. "第 3 段", that a drop puts back. */
+  | { step: "hover"; into: string | null }
+  | { step: "adding"; progress: ClipsProgress | null }
+  | { step: "message"; text: string };
 
 // Slides a short piece along the bar while there is no share to show.
 const sweep = stylex.keyframes({
@@ -113,12 +116,18 @@ export function DropOverlay({ drop, onDismiss }: Props) {
     <div {...stylex.props(styles.scrim)}>
       {drop.step === "hover" && <div {...stylex.props(styles.target)} />}
       <div {...stylex.props(styles.card, drop.step === "adding" && styles.progress)}>
-        {drop.step === "hover" && (
-          <>
-            <h2 {...stylex.props(styles.heading)}>松开以添加</h2>
-            <p {...stylex.props(ui.note)}>视频、Live Photo（同名的照片和 MOV）或整个文件夹</p>
-          </>
-        )}
+        {drop.step === "hover" &&
+          (drop.into ? (
+            <>
+              <h2 {...stylex.props(styles.heading)}>松开以放回{drop.into}</h2>
+              <p {...stylex.props(ui.note)}>剪辑、字幕和位置都会保留</p>
+            </>
+          ) : (
+            <>
+              <h2 {...stylex.props(styles.heading)}>松开以添加</h2>
+              <p {...stylex.props(ui.note)}>视频、Live Photo（同名的照片和 MOV）或整个文件夹</p>
+            </>
+          ))}
         {drop.step === "adding" && <Adding progress={drop.progress} />}
         {drop.step === "message" && (
           <>

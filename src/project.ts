@@ -40,9 +40,7 @@ export function reducer(project: Project | null, action: Action): Project | null
         const i = isMissing(clip) ? fresh.findIndex((c) => c.assetId && c.assetId === clip.assetId) : -1;
         if (i === -1) return clip;
         const [found] = fresh.splice(i, 1);
-        const trimEnd = Math.min(clip.trimEnd, found.duration);
-        const { id, muted, cropOffset, caption } = clip;
-        return { ...found, id, muted, cropOffset, caption, trimStart: Math.min(clip.trimStart, trimEnd), trimEnd };
+        return restored(clip, found);
       });
       const at = action.after ? clips.findIndex((clip) => clip.id === action.after) : -1;
       if (at === -1) return { ...project, clips: [...clips, ...fresh] };
@@ -50,12 +48,15 @@ export function reducer(project: Project | null, action: Action): Project | null
     }
     case "replaceClip":
       // The new picture takes the old one's place and caption; its trim
-      // and crop start over, since what they framed is gone.
+      // and crop start over, since what they framed is gone. A lost clip
+      // is being given its original back, so it keeps its edits.
       return {
         ...project,
-        clips: project.clips.map((clip) =>
-          clip.id === action.id ? { ...action.clip, id: clip.id, caption: clip.caption } : clip,
-        ),
+        clips: project.clips.map((clip) => {
+          if (clip.id !== action.id) return clip;
+          if (isMissing(clip)) return restored(clip, action.clip);
+          return { ...action.clip, id: clip.id, caption: clip.caption };
+        }),
       };
     case "moveClip": {
       const clips = [...project.clips];
@@ -121,6 +122,16 @@ export function playedLength(project: Project, clip: Clip): number {
 /** Its original went too when macOS cleared the cache; `load_project`
  * clears the intermediate's path then. */
 export const isMissing = (clip: Clip) => !clip.normalizedPath;
+
+/** Lost clip `lost` with its media found again as `found`: the new media
+ * under the old id with the old edits, the trim kept inside the new
+ * length. A file too short for the old trim starts over with its own. */
+function restored(lost: Clip, found: Clip): Clip {
+  const { id, muted, cropOffset, caption } = lost;
+  if (lost.trimStart >= found.duration) return { ...found, id, caption };
+  const trimEnd = Math.min(lost.trimEnd, found.duration);
+  return { ...found, id, muted, cropOffset, caption, trimStart: lost.trimStart, trimEnd };
+}
 
 /** The project as the preview plays it, lost clips left out. Export
  * refuses them instead, so a reel never goes out a clip short. */

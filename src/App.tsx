@@ -608,19 +608,32 @@ function App() {
     setReplacing(null);
   }
 
-  // Files dragged from Finder anywhere onto the window.
+  // Files dragged from Finder anywhere onto the window. With a lost clip
+  // selected they are its original coming back, as the stage asks for.
   const busyAdding = useRef(false);
   busyAdding.current = adding !== null || drop?.step === "adding";
+  const lostSelected = () => {
+    const index = project ? project.clips.findIndex((c) => c.id === selectedId) : -1;
+    const clip = project?.clips[index];
+    return clip && isMissing(clip) ? { id: clip.id, label: `第 ${index + 1} 段` } : null;
+  };
+  const hoverDrop = useEffectEvent((): Drop => ({ step: "hover", into: lostSelected()?.label ?? null }));
+  const dropFiles = useEffectEvent((paths: string[]) => {
+    const lost = lostSelected();
+    void (lost ? replaceFromFiles(lost.id, paths) : addFiles(paths));
+  });
   useEffect(() => {
     const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
       if (busyAdding.current) return;
       if (payload.type === "leave") setDrop((d) => (d?.step === "hover" ? null : d));
-      else if (payload.type !== "drop") setDrop((d) => (d?.step === "hover" ? d : { step: "hover" }));
-      else if (payload.paths.length) void addFiles(payload.paths);
+      else if (payload.type !== "drop") {
+        const hover = hoverDrop();
+        setDrop((d) => (d?.step === "hover" ? d : hover));
+      } else if (payload.paths.length) dropFiles(payload.paths);
       else setDrop(null);
     });
     return () => void stop.then((unlisten) => unlisten());
-  }, [addFiles]);
+  }, []);
 
   /** Keeps this project's looks as where new projects start. */
   async function keepDefaults() {
@@ -893,13 +906,8 @@ function App() {
             skipped={missingLabel(project.clips)}
             missing={
               selectedLost && {
-                title: `第 ${selectedIndex + 1} 段的原件找不到了`,
-                reason:
-                  selectedLost.source === "file"
-                    ? "原来的文件被移动或删除了，找到它再添加一次。"
-                    : "缓存被系统清理过，插上 iPhone 重新添加这一张，会放回原来的位置。",
-                onRemove: () => clipDispatch({ type: "removeClip", id: selectedLost.id }),
-                onReadd: () => (selectedLost.source === "file" ? void pickFiles() : openPicker()),
+                label: `第 ${selectedIndex + 1} 段`,
+                path: selectedLost.source === "file" ? selectedLost.videoPath : null,
               }
             }
           />

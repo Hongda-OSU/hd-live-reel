@@ -213,7 +213,7 @@ export function ClipPanel({ clip, index, thumb, noOriginalSound, onTrim, onRepla
         </div>
       </Group>
       {missing ? (
-        // The stage says what happened and offers to add it again.
+        // The stage says what happened and how to put it back.
         <Group>
           <p {...stylex.props(ui.note)}>这一段的原件找不到了，预览里先跳过。</p>
         </Group>
