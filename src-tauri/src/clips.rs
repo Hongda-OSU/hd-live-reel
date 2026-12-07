@@ -459,9 +459,12 @@ fn normalize_cached(
 ) -> Result<(PathBuf, f64), String> {
     let normalized = normalized_path(cache, id);
     let duration = if normalized.is_file() {
-        ffmpeg::probe(&normalized)
+        // ffprobe prints six decimals; snap back to whole frames as a fresh
+        // normalize does, or a whole clip leaves the reel off the frame grid.
+        let probed = ffmpeg::probe(&normalized)
             .map_err(|e| e.to_string())?
-            .duration
+            .duration;
+        (probed * ffmpeg::FPS as f64).round() / ffmpeg::FPS as f64
     } else {
         std::fs::create_dir_all(normalized.parent().unwrap()).map_err(|e| e.to_string())?;
         // Write beside the target first: a long video cut off half way
@@ -793,6 +796,42 @@ mod tests {
         let clip = &added.clips[0];
         assert_eq!(clip.duration, 12.0);
         assert_eq!((clip.trim_start, clip.trim_end), (0.0, DEFAULT_SLICE));
+    }
+
+    #[test]
+    fn cached_clips_keep_whole_frame_durations() {
+        let dir = std::env::temp_dir().join(format!("hd-live-reel-frames-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // A length that is not a round number of milliseconds, so ffprobe's
+        // six decimals miss the frame grid.
+        let video = dir.join("odd.mov");
+        crate::ffmpeg::Tool::Ffmpeg
+            .run([
+                "-y",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=320x240:rate=30",
+                "-frames:v",
+                "89",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                video.to_str().unwrap(),
+            ])
+            .unwrap();
+        let cache = dir.join("cache");
+
+        let fresh = add_from_files(std::slice::from_ref(&video), &cache, |_| {}).unwrap();
+        let cached = add_from_files(&[video], &cache, |_| {}).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        let duration = fresh.clips[0].duration;
+        assert_eq!(duration, (duration * 30.0).round() / 30.0);
+        assert_eq!(cached.clips[0].duration, duration);
     }
 
     #[test]
