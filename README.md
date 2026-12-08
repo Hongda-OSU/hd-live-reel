@@ -2,7 +2,7 @@
 
 # HD Live Reel
 
-A macOS app that stitches iPhone Live Photos into one video.
+A Live Photo is a tiny video with real sound, but most people only ever see the still. HD Live Reel stitches a trip's worth of them into one short video, all on your Mac.
 
 ## Demo
 
