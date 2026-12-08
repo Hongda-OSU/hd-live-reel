@@ -202,13 +202,14 @@ const styles = stylex.create({
   },
   // A heading over the grid rather than a bar: no rule at rest, so the one
   // line of text doesn't read as an empty toolbar. Its bottom padding keeps
-  // scrolled photos from being cut right under the text.
+  // scrolled photos from being cut right under the text; equal padding
+  // centres the text between the rules above and below.
   paneHead: {
     display: "flex",
     alignItems: "baseline",
     gap: 8,
-    paddingTop: "16px",
-    paddingBottom: "12px",
+    paddingTop: "14px",
+    paddingBottom: "14px",
     paddingInline: "20px",
     borderBottomWidth: 1,
     borderBottomStyle: "solid",
