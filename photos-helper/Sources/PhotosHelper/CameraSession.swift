@@ -17,7 +17,9 @@ final class CameraSession: NSObject, ICCameraDeviceDelegate {
     }
 
     /// Opens the session and waits until the device has sent its full catalog.
-    func open(timeout: TimeInterval) throws {
+    /// `whole`: also wait out a late batch (see `awaitLateFiles`), for reads
+    /// that list the catalog rather than look up files already listed.
+    func open(timeout: TimeInterval, whole: Bool = false) throws {
         camera.delegate = self
         let deadline = Date().addingTimeInterval(timeout)
 
@@ -62,7 +64,27 @@ final class CameraSession: NSObject, ICCameraDeviceDelegate {
         guard ready else {
             throw HelperError("timed out waiting for the device catalog")
         }
+        if whole {
+            awaitLateFiles(until: deadline)
+            if let error = openError { throw HelperError("could not read the photo list: \(error)") }
+        }
     }
+
+    /// On the first session after the phone is plugged in, it reports a
+    /// complete catalog at 100% with only part of the files (0 to ~800 of
+    /// 2,387 seen) and sends the rest about 2 s later (1.9 and 2.5 s seen).
+    /// Nothing tells that apart from a whole catalog at "ready", so a
+    /// listing waits until files have stopped arriving for `settleTime`.
+    private func awaitLateFiles(until deadline: Date) {
+        RunLoop.main.spin(until: deadline) {
+            self.openError != nil || Date().timeIntervalSince(self.lastArrival) > Self.settleTime
+        }
+    }
+
+    private static let settleTime: TimeInterval = 4
+
+    /// When files last arrived, or the catalog was reported ready.
+    private var lastArrival = Date.distantPast
 
     /// How long the catalog may go without progress before the phone counts
     /// as stuck.
@@ -110,9 +132,12 @@ final class CameraSession: NSObject, ICCameraDeviceDelegate {
 
     func deviceDidBecomeReady(withCompleteContentCatalog device: ICCameraDevice) {
         ready = true
+        lastArrival = Date()
     }
 
-    func cameraDevice(_ camera: ICCameraDevice, didAdd items: [ICCameraItem]) {}
+    func cameraDevice(_ camera: ICCameraDevice, didAdd items: [ICCameraItem]) {
+        lastArrival = Date()
+    }
     func cameraDevice(_ camera: ICCameraDevice, didRemove items: [ICCameraItem]) {}
     func cameraDevice(
         _ camera: ICCameraDevice, didReceiveThumbnail thumbnail: CGImage?, for item: ICCameraItem, error: Error?

@@ -36,7 +36,8 @@ func fail(_ message: String, code: Int32 = 1) -> Never {
 }
 
 /// Opens a session on the first connected device and runs `body` with it.
-func withSession(_ body: (CameraSession) -> Void) {
+/// `whole`: see `CameraSession.open`.
+func withSession(whole: Bool = false, _ body: (CameraSession) -> Void) {
     let browser = DeviceBrowser()
     defer { browser.stop() }
     // Right after another helper run releases the phone, it can take ~8 s
@@ -46,7 +47,7 @@ func withSession(_ body: (CameraSession) -> Void) {
     }
     let session = CameraSession(camera: camera)
     do {
-        try session.open(timeout: 120)
+        try session.open(timeout: 120, whole: whole)
     } catch {
         fail("\(error)")
     }
@@ -90,7 +91,7 @@ case "list-devices":
     printJSON(cameras.map(DeviceInfo.init))
     browser.stop()
 case "list":
-    withSession { session in
+    withSession(whole: true) { session in
         printJSON(Catalog.items(from: session.files))
     }
 case "download":
