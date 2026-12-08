@@ -4,7 +4,11 @@ import { useCallback, useRef, useState } from "react";
 import { fileUrl, listIphoneMedia, thumbnails, type MediaItem } from "../api";
 
 export type Library =
-  { state: "idle" | "loading" } | { state: "error"; message: string } | { state: "ready"; items: MediaItem[] };
+  | { state: "idle" | "loading" }
+  | { state: "error"; message: string }
+  /** `readAt`: when the phone was last read. `rereading`: a reread is
+   * under way while these items stay up. */
+  | { state: "ready"; items: MediaItem[]; readAt: Date; rereading: boolean };
 
 /** Thumbnails requested per helper call; the phone answers ~40 ms each. */
 const BATCH = 100;
@@ -15,12 +19,15 @@ export function useLibrary() {
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const requested = useRef(new Set<string>());
 
-  /** Rereads the phone. A `quiet` reread, such as an automatic retry,
-   * leaves the current state up until the answer arrives. */
+  /** Rereads the phone. Photos already listed stay up until the answer
+   * arrives, so the picker doesn't blank out; a `quiet` reread, such as an
+   * automatic retry, also leaves an error or the first read's spinner up. */
   const refresh = useCallback(async (quiet = false) => {
-    if (!quiet) setLibrary({ state: "loading" });
+    setLibrary((current) =>
+      current.state === "ready" ? { ...current, rereading: true } : quiet ? current : { state: "loading" },
+    );
     try {
-      setLibrary({ state: "ready", items: await listIphoneMedia() });
+      setLibrary({ state: "ready", items: await listIphoneMedia(), readAt: new Date(), rereading: false });
     } catch (e) {
       setLibrary({ state: "error", message: String(e) });
     }

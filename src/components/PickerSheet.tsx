@@ -25,6 +25,10 @@ const breathe = stylex.keyframes({
   "50%": { opacity: 0.45, boxShadow: "0 0 6px 1px transparent" },
 });
 
+const spin = stylex.keyframes({
+  to: { transform: "rotate(360deg)" },
+});
+
 const styles = stylex.create({
   scrim: {
     position: "absolute",
@@ -73,26 +77,53 @@ const styles = stylex.create({
     borderBottomStyle: "solid",
     borderBottomColor: colors.border,
   },
-  // The title and the phone's status share one line.
+  // The phone, with its status on a second line, as the window's toolbar
+  // puts a project's length under its name.
   titleRow: {
     display: "flex",
-    alignItems: "center",
-    gap: 8,
+    flexDirection: "column",
+    gap: 2,
     flexGrow: 1,
     minWidth: 0,
   },
   heading: {
-    flexShrink: 0,
     margin: 0,
     fontSize: 13,
     fontWeight: 600,
+    lineHeight: "16px",
   },
+  // Refreshing renews this status, so its link ends the line.
   device: {
     display: "flex",
     alignItems: "center",
     gap: 6,
     minWidth: 0,
     color: colors.muted,
+    fontSize: 12,
+    lineHeight: "16px",
+  },
+  rereading: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 5,
+    flexShrink: 0,
+  },
+  spinner: {
+    width: 9,
+    height: 9,
+    boxSizing: "border-box",
+    borderWidth: 1.5,
+    borderStyle: "solid",
+    borderColor: colors.surface2,
+    borderTopColor: colors.muted,
+    borderRadius: "50%",
+    animationName: {
+      default: spin,
+      "@media (prefers-reduced-motion: reduce)": "none",
+    },
+    animationDuration: "0.9s",
+    animationTimingFunction: "linear",
+    animationIterationCount: "infinite",
   },
   // A long error shortens instead of pushing into the filter.
   deviceText: {
@@ -122,11 +153,6 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: 8,
-  },
-  // Rereading the phone belongs to its status, so it sits beside it.
-  refresh: {
-    display: "inline-flex",
-    color: colors.muted,
   },
   // Which kinds to show, as words at the end of the photos' heading:
   // they filter that grid, not the whole sheet.
@@ -425,6 +451,9 @@ function newestOnly(current: Set<string>, next: Set<string>): Set<string> {
 
 const dayFormat = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "short" });
 
+/** "21:40": when the phone was last read. */
+const readClock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
 function dayLabel(iso?: string | null): string {
   if (!iso) return "日期未知";
   const date = new Date(iso);
@@ -718,28 +747,31 @@ export function PickerSheet({
       >
         <header {...stylex.props(styles.header)}>
           <div {...stylex.props(styles.titleRow)}>
-            <h2 {...stylex.props(styles.heading)}>从 iPhone 选择</h2>
+            <h2 {...stylex.props(styles.heading)}>iPhone</h2>
             <span {...stylex.props(styles.device)}>
               <span {...stylex.props(styles.dot, library.state !== "ready" && styles.dotOff)} />
               <span {...stylex.props(styles.deviceText)}>
-                {library.state === "ready" && `已连接 · ${count?.toLocaleString()} 项`}
+                {library.state === "ready" &&
+                  `已连接 · ${count?.toLocaleString()} 项 · ` +
+                    (library.rereading ? "" : `${readClock.format(library.readAt)} 读取`)}
                 {(library.state === "loading" || library.state === "idle") && "正在读取…"}
                 {library.state === "error" && problemStatus(library.message)}
               </span>
+              {/* The reread takes the read time's place, so the time never
+                says "fresh" while new photos are still on their way. */}
+              {library.state === "ready" && library.rereading ? (
+                <span {...stylex.props(styles.rereading)}>
+                  <span {...stylex.props(styles.spinner)} />
+                  正在读取…
+                </span>
+              ) : (
+                (library.state === "ready" || library.state === "error") && (
+                  <Button variant="link" onClick={refresh} disabled={busy} title="重新读取 iPhone">
+                    刷新
+                  </Button>
+                )
+              )}
             </span>
-            <Button
-              variant="ghost"
-              onClick={refresh}
-              disabled={busy || library.state === "loading"}
-              aria-label="刷新"
-              title="重新读取 iPhone"
-            >
-              <span {...stylex.props(styles.refresh)}>
-                <Icon>
-                  <path d="M13.2 8a5.2 5.2 0 1 1-1.6-3.7M13.3 2.4v2.9h-2.9" />
-                </Icon>
-              </span>
-            </Button>
           </div>
           <div {...stylex.props(styles.actions)}>
             <Button variant="ghost" onClick={onPickFiles} disabled={busy}>
