@@ -16,10 +16,17 @@ final class CameraSession: NSObject, ICCameraDeviceDelegate {
         self.camera = camera
     }
 
-    /// Opens the session and waits until the device has sent its full catalog.
-    /// `whole`: also wait out a late batch (see `awaitLateFiles`), for reads
-    /// that list the catalog rather than look up files already listed.
-    func open(timeout: TimeInterval, whole: Bool = false) throws {
+    /// What `open` waits for once the device reports its catalog complete.
+    enum Wait {
+        /// Every file the phone sends, late batch included, for listing.
+        case whole
+        /// These ids, or every file if one is missing, for lookups.
+        case files(Set<String>)
+    }
+
+    /// Opens the session and waits until the device has sent its full
+    /// catalog, then for a late batch (see `awaitLateFiles`) as `wait` says.
+    func open(timeout: TimeInterval, wait: Wait) throws {
         camera.delegate = self
         let deadline = Date().addingTimeInterval(timeout)
 
@@ -64,9 +71,17 @@ final class CameraSession: NSObject, ICCameraDeviceDelegate {
         guard ready else {
             throw HelperError("timed out waiting for the device catalog")
         }
-        if whole {
+        switch wait {
+        case .whole:
             awaitLateFiles(until: deadline)
-            if let error = openError { throw HelperError("could not read the photo list: \(error)") }
+        case .files(let ids):
+            awaitLateFiles(until: deadline) { ids.isSubset(of: self.files.map(Catalog.id(of:))) }
+        }
+        if let error = openError { throw HelperError("could not read the photo list: \(error)") }
+        // A session opened late lists every file without its folder (see
+        // `withSession`), so ids match nothing; the caller tries again.
+        if !files.isEmpty && files.allSatisfy({ $0.parentFolder == nil }) {
+            throw HelperError("iPhone listed its photos without folders")
         }
     }
 
@@ -74,10 +89,12 @@ final class CameraSession: NSObject, ICCameraDeviceDelegate {
     /// complete catalog at 100% with only part of the files (0 to ~800 of
     /// 2,387 seen) and sends the rest about 2 s later (1.9 and 2.5 s seen).
     /// Nothing tells that apart from a whole catalog at "ready", so a
-    /// listing waits until files have stopped arriving for `settleTime`.
-    private func awaitLateFiles(until deadline: Date) {
+    /// listing waits until files have stopped arriving for `settleTime`,
+    /// and a lookup until then or until `found` says its files are in.
+    private func awaitLateFiles(until deadline: Date, found: () -> Bool = { false }) {
         RunLoop.main.spin(until: deadline) {
-            self.openError != nil || Date().timeIntervalSince(self.lastArrival) > Self.settleTime
+            found() || self.openError != nil
+                || Date().timeIntervalSince(self.lastArrival) > Self.settleTime
         }
     }
 

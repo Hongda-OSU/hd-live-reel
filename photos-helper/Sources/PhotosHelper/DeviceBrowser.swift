@@ -13,19 +13,20 @@ final class DeviceBrowser: NSObject, ICDeviceBrowserDelegate {
     private var enumerated = false
     private var lastChange = Date()
 
-    /// Spins the main run loop until a camera has appeared and enumeration
-    /// settles, or `timeout` passes.
+    /// Spins the main run loop until a camera has appeared and, if
+    /// `settle`, enumeration settles, or `timeout` passes.
     /// Keep the browser alive (and not stopped) while using the returned
     /// devices: stopping it removes them.
-    func discover(timeout: TimeInterval) -> [ICCameraDevice] {
+    func discover(timeout: TimeInterval, settle: Bool = true) -> [ICCameraDevice] {
         browser.delegate = self
         browser.browsedDeviceTypeMask = ICDeviceTypeMask(
             rawValue: ICDeviceTypeMask.camera.rawValue | ICDeviceLocationTypeMask.local.rawValue
         )!
         browser.start()
         RunLoop.main.spin(until: Date().addingTimeInterval(timeout)) {
-            self.enumerated && !self.cameras.isEmpty
-                && Date().timeIntervalSince(self.lastChange) > Self.settleTime
+            !self.cameras.isEmpty
+                && (!settle
+                    || self.enumerated && Date().timeIntervalSince(self.lastChange) > Self.settleTime)
         }
         return cameras
     }

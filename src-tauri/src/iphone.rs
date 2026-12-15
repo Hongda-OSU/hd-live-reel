@@ -2,7 +2,7 @@
 //! `photos-helper` sidecar, which prints JSON.
 
 use std::collections::HashMap;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -256,6 +256,10 @@ pub fn score(paths: &[PathBuf]) -> Result<Vec<Option<Score>>, Error> {
 /// fetch running together each got a partial catalog or timed out.
 static PHONE: Mutex<()> = Mutex::new(());
 
+/// Helper runs per command while the phone lists its photos without
+/// folders; a new session usually has them again.
+const FOLDERLESS_TRIES: usize = 4;
+
 /// Runs a helper command that talks to the phone, one at a time.
 fn on_phone<T, I, S>(args: I) -> Result<T, Error>
 where
@@ -263,10 +267,24 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
+    let args: Vec<OsString> = args.into_iter().map(|a| a.as_ref().to_owned()).collect();
     let _turn = PHONE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    run(args)
+    let mut tries = 1;
+    loop {
+        match run(&args) {
+            Err(Error::Helper(message)) if folderless(&message) && tries < FOLDERLESS_TRIES => {
+                tries += 1
+            }
+            result => return result,
+        }
+    }
+}
+
+/// The helper's message for a session whose files came without folders.
+fn folderless(message: &str) -> bool {
+    message.contains("without folders")
 }
 
 fn run<T, I, S>(args: I) -> Result<T, Error>
@@ -373,6 +391,13 @@ mod tests {
             Some(Path::new("/c/f/a.MOV"))
         );
         assert_eq!(results[1].error.as_deref(), Some("not found on device"));
+    }
+
+    #[test]
+    fn retries_only_a_folderless_session() {
+        assert!(folderless("iPhone listed its photos without folders"));
+        assert!(!folderless("no device found"));
+        assert!(!folderless("iPhone is locked; unlock it and try again"));
     }
 
     #[test]

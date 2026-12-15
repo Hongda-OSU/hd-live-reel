@@ -36,18 +36,20 @@ func fail(_ message: String, code: Int32 = 1) -> Never {
 }
 
 /// Opens a session on the first connected device and runs `body` with it.
-/// `whole`: see `CameraSession.open`.
-func withSession(whole: Bool = false, _ body: (CameraSession) -> Void) {
+/// `wait`: see `CameraSession.open`.
+func withSession(wait: CameraSession.Wait, _ body: (CameraSession) -> Void) {
     let browser = DeviceBrowser()
     defer { browser.stop() }
     // Right after another helper run releases the phone, it can take ~8 s
-    // to show up again.
-    guard let camera = browser.discover(timeout: 15).first else {
+    // to show up again. Open it the moment it does: waiting for the
+    // browser to settle first made the phone list its files without
+    // folders in 5 of 10 runs, against 0 of 20 without the wait.
+    guard let camera = browser.discover(timeout: 15, settle: false).first else {
         fail("no device found")
     }
     let session = CameraSession(camera: camera)
     do {
-        try session.open(timeout: 120, whole: whole)
+        try session.open(timeout: 120, wait: wait)
     } catch {
         fail("\(error)")
     }
@@ -91,17 +93,17 @@ case "list-devices":
     printJSON(cameras.map(DeviceInfo.init))
     browser.stop()
 case "list":
-    withSession(whole: true) { session in
+    withSession(wait: .whole) { session in
         printJSON(Catalog.items(from: session.files))
     }
 case "download":
     let batch = parseBatch(Array(args.dropFirst()))
-    withSession { session in
+    withSession(wait: .files(Set(batch.ids))) { session in
         printJSON(Downloader.download(ids: batch.ids, from: session.files, to: batch.dir))
     }
 case "thumbnails":
     let batch = parseBatch(Array(args.dropFirst()))
-    withSession { session in
+    withSession(wait: .files(Set(batch.ids))) { session in
         printJSON(
             Thumbnails.fetch(
                 ids: batch.ids, from: session.files, to: batch.dir, maxPixels: batch.size ?? 320
@@ -110,7 +112,7 @@ case "thumbnails":
 case "durations":
     let ids = Array(args.dropFirst())
     guard !ids.isEmpty else { fail(usage, code: 64) }
-    withSession { session in
+    withSession(wait: .files(Set(ids))) { session in
         printJSON(Durations.fetch(ids: ids, from: session.files), pretty: false)
     }
 case "score":
