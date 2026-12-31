@@ -1,14 +1,6 @@
 import { useEffect, useRef } from "react";
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
+import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, rectSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as stylex from "@stylexjs/stylex";
 import type { Clip } from "../api";
@@ -63,7 +55,7 @@ const styles = stylex.create({
     paddingInline: "6px",
     listStyle: "none",
   },
-  // The whole card drags, and takes keyboard focus for reordering.
+  // The whole card drags.
   card: {
     borderRadius: 6,
     outline: {
@@ -171,12 +163,10 @@ interface Props {
 /** The clips as pictures, for finding one by eye; the timeline below shows
  * their timing. Cards drag to reorder, which suits long moves. */
 export function ClipGrid({ clips, selectedId, thumbs, onSelect, onMove, onAdd, onRemove, canRemove, onHide }: Props) {
-  // A small move threshold keeps plain clicks as clicks.
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    // Space picks a focused card up, the arrows move it, space drops it.
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  // A small move threshold keeps plain clicks as clicks. No keyboard
+  // sensor: it picks the clicked card up on space, which plays here, and
+  // ⌥← ⌥→ already move a clip from the keyboard.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   function onDragEnd({ active, over }: DragEndEvent) {
     if (!over || active.id === over.id) return;

@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import {
   DndContext,
   DragOverlay,
-  KeyboardSensor,
   PointerSensor,
   closestCenter,
   useSensor,
@@ -11,7 +10,7 @@ import {
   type DragOverEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
+import { SortableContext, useSortable } from "@dnd-kit/sortable";
 import * as stylex from "@stylexjs/stylex";
 import type { Clip } from "../api";
 import type { Playback } from "../hooks/usePlayback";
@@ -163,7 +162,7 @@ const styles = stylex.create({
     height: 58,
     paddingInline: `${PAD}px`,
   },
-  // The whole block drags and takes keyboard focus for reordering.
+  // The whole block drags.
   block: {
     position: "relative",
     flexShrink: 0,
@@ -407,12 +406,10 @@ export function Timeline({ clips, spans, selectedId, thumbs, playback, ready, bu
     playback.seek(Math.min(xToTime(blocks, e.clientX - rect.left), duration || total));
   }
 
-  // A small move threshold keeps plain clicks as clicks.
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    // Space picks a focused block up, the arrows move it, space drops it.
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  // A small move threshold keeps plain clicks as clicks. No keyboard
+  // sensor: it picks the clicked block up on space, which plays here, and
+  // ⌥← ⌥→ already move a block from the keyboard.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const from = clips.findIndex((c) => c.id === dragging);
   const to = clips.findIndex((c) => c.id === over);
   // The line goes after the block hovered when moving right, before it when
