@@ -33,7 +33,7 @@ function fitFont(
   do {
     ctx.font = fontSpec(weight, fitted, family);
     fitted -= 2;
-  } while (ctx.measureText(text).width > maxWidth && fitted > 12);
+  } while (layOut(ctx, text, fitted + 2).width > maxWidth && fitted > 12);
   return fitted + 2;
 }
 
@@ -44,6 +44,56 @@ function fixApostrophes(text: string) {
   return text.replace(/(?<=[A-Za-z0-9])['‘](?=[A-Za-z])/g, "’");
 }
 
+/** Empty space kept right of an apostrophe, as a share of the font size;
+ * about what Latin fonts leave. */
+const APOSTROPHE_GAP = 0.04;
+
+/** A run of a line and where it starts, from the line's left edge. */
+interface Piece {
+  text: string;
+  x: number;
+}
+
+/** Empty space right of the ink of ’ by font, in pixels. */
+const apostropheSpaces = new Map<string, number>();
+
+/** Draws ’ in `font` and finds where its ink ends. measureText cannot
+ * say: WebKit gives the advance as actualBoundingBoxRight. */
+function apostropheSpace(font: string, size: number) {
+  const known = apostropheSpaces.get(font);
+  if (known !== undefined) return known;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(size);
+  canvas.height = Math.ceil(size * 2);
+  const ctx = canvas.getContext("2d")!;
+  ctx.font = font;
+  ctx.textBaseline = "middle";
+  ctx.fillText("’", 0, canvas.height / 2);
+  const { data, width } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let inkEnd = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i] > 127) inkEnd = Math.max(inkEnd, ((i >> 2) % width) + 1);
+  const space = ctx.measureText("’").width - inkEnd;
+  apostropheSpaces.set(font, space);
+  return space;
+}
+
+/** Cuts `text` after each apostrophe and pulls what follows up to it.
+ * PingFang SC leaves 14% of the size empty right of its ’, so "HD’s" read
+ * as "HD’ s". Uses the font set on `ctx`. */
+function layOut(ctx: CanvasRenderingContext2D, text: string, size: number) {
+  const [first, ...rest] = text.split(/(?<=[A-Za-z0-9]’)(?=[A-Za-z])/);
+  const pieces: Piece[] = [{ text: first, x: 0 }];
+  let width = ctx.measureText(first).width;
+  if (rest.length > 0) {
+    const tuck = Math.max(0, apostropheSpace(ctx.font, size) - size * APOSTROPHE_GAP);
+    for (const piece of rest) {
+      pieces.push({ text: piece, x: width - tuck });
+      width += ctx.measureText(piece).width - tuck;
+    }
+  }
+  return { pieces, width };
+}
+
 /** True for colours dark enough to need a light outline or shadow. */
 function isDark(hex: string) {
   const n = parseInt(hex.replace("#", ""), 16);
@@ -51,8 +101,9 @@ function isDark(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 110;
 }
 
-function drawLine(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, title: Title) {
+function drawLine(ctx: CanvasRenderingContext2D, pieces: Piece[], x: number, y: number, size: number, title: Title) {
   const halo = isDark(title.color) ? "255, 255, 255" : "0, 0, 0";
+  const fill = () => pieces.forEach((piece) => ctx.fillText(piece.text, x + piece.x, y));
   ctx.fillStyle = title.color;
   if (title.textStyle === "outline") {
     // Half the stroke hides under the fill, so the visible outline is
@@ -60,14 +111,18 @@ function drawLine(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
     ctx.lineWidth = Math.max(4, size * 0.1);
     ctx.strokeStyle = `rgba(${halo}, 0.8)`;
     ctx.lineJoin = "round";
-    ctx.strokeText(text, x, y);
+    pieces.forEach((piece) => ctx.strokeText(piece.text, x + piece.x, y));
   } else if (title.textStyle === "shadow") {
     ctx.shadowColor = `rgba(${halo}, 0.55)`;
     ctx.shadowBlur = size * 0.18;
     ctx.shadowOffsetY = size * 0.03;
+    fill();
+    ctx.shadowColor = "transparent";
+    // A piece's shadow fell on the piece before it; the fills below cover
+    // that. One piece needs no second coat.
+    if (pieces.length === 1) return;
   }
-  ctx.fillText(text, x, y);
-  ctx.shadowColor = "transparent";
+  fill();
 }
 
 interface Line {
@@ -173,8 +228,8 @@ async function renderLines(
   let y = centre - blockHeight / 2;
   for (const line of lines) {
     ctx.font = fontSpec(line.weight, line.size, style.font);
-    const left = (width - ctx.measureText(line.text).width) / 2;
-    drawLine(ctx, line.text, left, y + line.size / 2, line.size, style);
+    const { pieces, width: lineWidth } = layOut(ctx, line.text, line.size);
+    drawLine(ctx, pieces, (width - lineWidth) / 2, y + line.size / 2, line.size, style);
     y += line.size + gap;
   }
   return encode(canvas);
