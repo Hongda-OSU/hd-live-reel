@@ -182,9 +182,11 @@ export function PickerSidebar({ days, focus, expanded, chosen, selectable, onFoc
         const split = day.scenes.length > 1;
         const open = split && expanded.has(day.key);
         const items = day.scenes.flatMap((scene) => scene.items);
+        // A day's key is its first scene's, so rows are told apart by kind;
+        // with one key twice React kept stale copies of the rows.
         rows.push(
           <Row
-            key={day.key}
+            key={`day-${day.key}`}
             label={day.label}
             count={items.length}
             ids={selectable(items)}
@@ -199,7 +201,7 @@ export function PickerSidebar({ days, focus, expanded, chosen, selectable, onFoc
           for (const scene of day.scenes) {
             rows.push(
               <Row
-                key={scene.key}
+                key={`scene-${scene.key}`}
                 scene
                 label={scene.label}
                 count={scene.items.length}
