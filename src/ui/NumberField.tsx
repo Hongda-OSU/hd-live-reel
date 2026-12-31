@@ -106,7 +106,8 @@ export function NumberField({
     return Number(Math.min(max, Math.max(min, snapped)).toFixed(decimals));
   };
   const commit = () => {
-    const typed = draft === null ? NaN : Number(draft);
+    // An emptied field is no number; `Number("")` would make it 0.
+    const typed = draft === null || draft.trim() === "" ? NaN : Number(draft);
     if (!Number.isNaN(typed)) onChange(fit(typed));
     setDraft(null);
   };
