@@ -177,7 +177,9 @@ export function ExportPanel({ project, exporter, textReady, dispatch }: Props) {
               aria-label="文件名"
               disabled={running}
               onChange={(e) => dispatch({ type: "rename", name: e.target.value })}
-              onKeyDown={(e) => e.key === "Enter" && start()}
+              // Not the Enter that commits an input method's text: WebKit
+              // sends that one after the composition, marked only by 229.
+              onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229 && start()}
               {...stylex.props(ui.textInput, styles.nameInput)}
             />
             <span {...stylex.props(ui.note)}>.mp4</span>
