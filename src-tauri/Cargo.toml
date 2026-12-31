@@ -31,5 +31,6 @@ tauri-plugin-window-state = "2"
 codegen-units = 1
 lto = true
 opt-level = 3
-panic = "abort"
+# No `panic = "abort"`: wry catches WebKit's Objective-C exceptions (a
+# cancelled video request, say) by unwinding; with abort they kill the app.
 strip = true
