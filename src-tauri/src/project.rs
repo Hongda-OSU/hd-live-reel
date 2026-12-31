@@ -602,14 +602,15 @@ impl Store {
     }
 
     /// Reopens the last project, or starts a fresh one if there is none
-    /// (or it can no longer be read).
+    /// or its file is gone. One that is there but can't be read (damaged,
+    /// or saved by a newer version of the app) is an error and is left as
+    /// it is: opening an empty project in its place made the reel look
+    /// lost, and the next new reel deleted the file.
     pub fn open_last(&self) -> Result<(PathBuf, Project), String> {
-        if let Some(path) = self.last_path() {
-            if let Ok(project) = load(&path) {
-                return Ok((path, project));
-            }
+        match self.last_path() {
+            Some(path) if path.is_file() => load(&path).map(|project| (path, project)),
+            _ => self.create(),
         }
-        self.create()
     }
 
     pub fn create(&self) -> Result<(PathBuf, Project), String> {
@@ -638,8 +639,7 @@ impl Store {
     }
 
     /// Whether a project file other than `current` can't be opened
-    /// (damaged, or saved by a newer version of the app). `open_last`
-    /// replaces such a project with an empty one, but the file stays and
+    /// (damaged, or saved by a newer version of the app). The file
     /// still needs its media, so nothing may be cleaned up while it is
     /// there.
     pub fn has_unreadable_other(&self, current: &Path) -> bool {
@@ -1013,7 +1013,7 @@ mod tests {
         save(&path, &project).unwrap();
         let (again_path, again) = store.open_last().unwrap();
 
-        // A missing or unreadable last project falls back to a new one.
+        // A missing last project falls back to a new one.
         std::fs::remove_file(&path).unwrap();
         let (fresh_path, fresh) = store.open_last().unwrap();
         let fresh_saved = fresh_path.is_file();
@@ -1087,17 +1087,20 @@ mod tests {
         save(&old, &project).unwrap();
         let readable_only = store.has_unreadable_other(&old);
 
-        // Damaged: the next launch falls back to a new, empty project.
+        // Damaged: the next launch says so and leaves the file alone.
         std::fs::write(&old, b"{ not json").unwrap();
-        let (fresh, empty) = store.open_last().unwrap();
+        let refused = store.open_last();
+        let untouched = std::fs::read(&old).unwrap();
+        let (fresh, _) = store.create().unwrap();
         let damaged = store.has_unreadable_other(&fresh);
         std::fs::remove_file(&old).unwrap();
         let cleared = store.has_unreadable_other(&fresh);
         std::fs::remove_dir_all(&dir).unwrap();
 
         assert!(!readable_only);
+        assert!(refused.is_err(), "no empty project in its place");
+        assert_eq!(untouched, b"{ not json");
         assert_ne!(fresh, old);
-        assert_eq!(empty, Project::default());
         assert!(damaged, "the old file still holds media");
         assert!(!cleared);
     }

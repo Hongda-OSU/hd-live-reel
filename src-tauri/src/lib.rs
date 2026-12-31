@@ -89,9 +89,9 @@ async fn load_project(
 /// cache is put back first (see `clips::restore`), which can take a few
 /// seconds; text images that are gone are dropped for the frontend to
 /// draw again. Copies of media no project uses are deleted, but only
-/// while every project file opens: `open_last` swaps one that doesn't
-/// for an empty one, and the file left behind still needs its originals
-/// and music. Originals are kept while the opened project has no clips.
+/// while every project file opens: one that doesn't still needs its
+/// originals and music. Originals are kept while the opened project has
+/// no clips.
 async fn open_project(
     app: &AppHandle,
     current: &CurrentProject,
