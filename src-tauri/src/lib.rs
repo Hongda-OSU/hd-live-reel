@@ -398,7 +398,14 @@ pub fn run() {
                 std::thread::spawn(move || {
                     std::thread::sleep(WINDOW_SAVE_DELAY);
                     if WINDOW_CHANGES.load(Ordering::Relaxed) == change {
-                        let _ = app.save_window_state(StateFlags::all());
+                        // Saving holds the plugin's lock while it asks the
+                        // main thread for the window's size, and the main
+                        // thread takes that lock on every resize; from this
+                        // thread the two deadlock when a resize goes on.
+                        let saver = app.clone();
+                        let _ = app.run_on_main_thread(move || {
+                            let _ = saver.save_window_state(StateFlags::all());
+                        });
                     }
                 });
             }
