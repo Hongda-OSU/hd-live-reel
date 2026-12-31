@@ -172,8 +172,7 @@ const styles = stylex.create({
   },
 });
 
-/** Quiet time after an edit before saving / re-rendering, in ms. */
-const SAVE_DELAY = 400;
+/** Quiet time after an edit before re-rendering, in ms. */
 const TITLE_DELAY = 250;
 const PREVIEW_DELAY = 350;
 
@@ -255,20 +254,32 @@ function App() {
       .catch((e) => setLoadError(String(e)));
   }, []);
 
+  // Saved as soon as it changes, not after a quiet moment: ⌘Q ends the
+  // app at once, and an edit still waiting for a timer was lost. One save
+  // runs at a time; what changes meanwhile goes out when it returns.
   const firstState = useRef(true);
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const unsaved = useRef<Project | null>(null);
+  const saving = useRef(false);
   useEffect(() => {
     if (!project) return;
     if (firstState.current) {
       firstState.current = false; // just loaded; nothing to save
       return;
     }
-    saveTimer.current = setTimeout(() => {
-      saveProject(project)
-        .then(() => setSaveError(null))
-        .catch((e) => setSaveError(String(e)));
-    }, SAVE_DELAY);
-    return () => clearTimeout(saveTimer.current);
+    unsaved.current = project;
+    if (saving.current) return;
+    saving.current = true;
+    void (async () => {
+      while (unsaved.current) {
+        const next = unsaved.current;
+        unsaved.current = null;
+        await saveProject(next).then(
+          () => setSaveError(null),
+          (e) => setSaveError(String(e)),
+        );
+      }
+      saving.current = false;
+    })();
   }, [project]);
 
   /** The reel set aside by the last start-over, while the empty one is
@@ -298,7 +309,7 @@ function App() {
     }
     switching.current = true;
     try {
-      clearTimeout(saveTimer.current);
+      unsaved.current = null;
       await saveProject(project);
       const next = await newReel();
       firstState.current = true;
@@ -322,7 +333,7 @@ function App() {
     if (switching.current) return;
     switching.current = true;
     try {
-      clearTimeout(saveTimer.current);
+      unsaved.current = null;
       const next = await restoreReel();
       firstState.current = true;
       adopt(next);
