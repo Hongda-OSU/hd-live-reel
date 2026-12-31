@@ -444,10 +444,13 @@ function App() {
   /** `renderKey` of the preview on screen. */
   const shownKey = useRef<string | null>(null);
   const renderSeq = useRef(0);
+  /** Renders numbered below this belong to a reel no longer open. */
+  const staleBefore = useRef(0);
   useEffect(() => {
     const current = latest.current && playable(latest.current);
     if (!current || !titleReady || !captionsReady || !watermarkReady) return;
     if (current.clips.length === 0) {
+      staleBefore.current = ++renderSeq.current;
       setPreview({ url: null, busy: false, error: null });
       return;
     }
@@ -457,9 +460,13 @@ function App() {
       try {
         const rendered = playable(latest.current!);
         const path = await renderPreview(rendered);
-        if (seq === renderSeq.current) {
-          setPreview({ url: fileUrl(path), busy: false, error: null });
-          shownKey.current = renderKey(rendered);
+        if (seq < staleBefore.current) return;
+        // Shown even with an edit since and its render on the way: as this
+        // one landed, the older files went, the one on screen among them.
+        const newest = seq === renderSeq.current;
+        setPreview({ url: fileUrl(path), busy: !newest, error: null });
+        shownKey.current = renderKey(rendered);
+        if (newest) {
           // Show the clip that was just trimmed or picked, not the start.
           const target = seekAfterRender.current;
           seekAfterRender.current = null;
