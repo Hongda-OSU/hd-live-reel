@@ -49,8 +49,9 @@ export function useLibrary() {
           return next;
         });
       } catch {
-        // Phone gone or locked: allow a later retry.
-        batch.forEach((id) => requested.current.delete(id));
+        // Phone gone or locked: allow a later retry, of the batches not
+        // reached too, or their photos would stay blank until a restart.
+        todo.slice(i).forEach((id) => requested.current.delete(id));
         return;
       }
     }
