@@ -379,7 +379,10 @@ function App() {
     project && title
       ? project.clips.filter(hasCaption).flatMap((clip) => {
           const key = captionImageKey(clip.caption!, title, aspect);
-          return captionKeys[clip.id] === key ? [] : [{ id: clip.id, caption: clip.caption!, title, aspect, key }];
+          // One taken off and typed again as it was has the key of the
+          // image drawn before, but no image.
+          const drawn = captionKeys[clip.id] === key && !!clip.caption!.image;
+          return drawn ? [] : [{ id: clip.id, caption: clip.caption!, title, aspect, key }];
         })
       : [];
   const pendingCaptions = JSON.stringify(captionJobs.map((job) => job.key));
