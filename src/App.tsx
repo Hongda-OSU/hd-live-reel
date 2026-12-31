@@ -506,6 +506,7 @@ function App() {
    * being prepared until the caller takes it down. */
   const showAdding = useCallback(async () => {
     setPickerOpen(false);
+    setReplacing(null);
     setAddError(null);
     setDrop({ step: "adding", progress: null });
     return onClipsProgress((progress) => setDrop({ step: "adding", progress }));
@@ -608,15 +609,19 @@ function App() {
   }
 
   /** Opens the picker; what it adds goes after clip `after`, or at the
-   * end without it. */
-  function openPicker(after: string | null = null) {
+   * end without it. With `replace` it picks one photo for that clip's
+   * place instead; without, it never does, whatever was left behind. */
+  function openPicker(after: string | null = null, replace: string | null = null) {
     setAddAfter(after);
+    setReplacing(replace);
     setPickerOpen(true);
   }
 
   function closePicker() {
     setPickerOpen(false);
     setReplacing(null);
+    // A failed add's message belongs to that attempt, not the next visit.
+    setAddError(null);
   }
 
   // Files dragged from Finder anywhere onto the window. With a lost clip
@@ -942,8 +947,7 @@ function App() {
                 onReplace={(from) => {
                   if (!selectedId) return;
                   if (from === "mac") return void pickFiles(selectedId);
-                  setReplacing(selectedId);
-                  openPicker();
+                  openPicker(null, selectedId);
                 }}
                 onTrim={() => setTrimming(selectedId)}
                 dispatch={clipDispatch}
