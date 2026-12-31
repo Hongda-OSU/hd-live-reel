@@ -14,15 +14,19 @@ enum Downloader {
 
     /// Copies each item (and its Live Photo video) to `<dir>/<folder>/<name>`.
     /// Failures are reported per item so one bad file does not sink the batch.
-    static func download(ids: [String], from files: [ICCameraFile], to dir: URL) -> [DownloadResult] {
+    /// Once `gone` says the phone was unplugged, nothing waits for it: each
+    /// file left would otherwise sit out its whole timeout.
+    static func download(
+        ids: [String], from files: [ICCameraFile], to dir: URL, gone: () -> Bool
+    ) -> [DownloadResult] {
         let index = Dictionary(files.map { (Catalog.id(of: $0), $0) }, uniquingKeysWith: { first, _ in first })
         return ids.map { id in
             guard let file = index[id] else {
                 return DownloadResult(id: id, path: nil, videoPath: nil, error: "not found on device")
             }
             do {
-                let path = try fetch(file, to: dir)
-                let videoPath = try Catalog.pairedVideo(of: file).map { try fetch($0, to: dir) }
+                let path = try fetch(file, to: dir, gone: gone)
+                let videoPath = try Catalog.pairedVideo(of: file).map { try fetch($0, to: dir, gone: gone) }
                 return DownloadResult(id: id, path: path, videoPath: videoPath, error: nil)
             } catch {
                 return DownloadResult(id: id, path: nil, videoPath: nil, error: "\(error)")
@@ -30,7 +34,7 @@ enum Downloader {
         }
     }
 
-    private static func fetch(_ file: ICCameraFile, to dir: URL) throws -> String {
+    private static func fetch(_ file: ICCameraFile, to dir: URL, gone: () -> Bool) throws -> String {
         let folder = dir.appendingPathComponent(file.parentFolder?.name ?? "", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
@@ -40,6 +44,9 @@ enum Downloader {
         // from this copy, the only one on the Mac, so it is left alone.
         if size(of: target) == file.fileSize {
             return target.path
+        }
+        if gone() {
+            throw HelperError("\(name): the iPhone was disconnected")
         }
 
         // The .overwrite option is ignored for iPhones (a repeat download
@@ -61,8 +68,11 @@ enum Downloader {
                 finished = true
             }
         }
-        RunLoop.main.spin(until: Date().addingTimeInterval(perFileTimeout)) { finished }
+        RunLoop.main.spin(until: Date().addingTimeInterval(perFileTimeout)) { finished || gone() }
 
+        if !finished, gone() {
+            throw HelperError("\(name): the iPhone was disconnected")
+        }
         if let failure {
             throw HelperError("\(name): download failed: \(failure)")
         }

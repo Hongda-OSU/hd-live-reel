@@ -11,6 +11,8 @@ final class CameraSession: NSObject, ICCameraDeviceDelegate {
     let camera: ICCameraDevice
     private var ready = false
     private var openError: Error?
+    /// The device went away after the session opened.
+    private(set) var disconnected = false
 
     init(camera: ICCameraDevice) {
         self.camera = camera
@@ -143,6 +145,7 @@ final class CameraSession: NSObject, ICCameraDeviceDelegate {
 
     func didRemove(_ device: ICDevice) {
         openError = HelperError("device was disconnected")
+        disconnected = true
     }
 
     // MARK: ICCameraDeviceDelegate

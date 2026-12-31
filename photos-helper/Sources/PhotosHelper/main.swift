@@ -99,7 +99,8 @@ case "list":
 case "download":
     let batch = parseBatch(Array(args.dropFirst()))
     withSession(wait: .files(Set(batch.ids))) { session in
-        printJSON(Downloader.download(ids: batch.ids, from: session.files, to: batch.dir))
+        printJSON(
+            Downloader.download(ids: batch.ids, from: session.files, to: batch.dir, gone: { session.disconnected }))
     }
 case "thumbnails":
     let batch = parseBatch(Array(args.dropFirst()))
