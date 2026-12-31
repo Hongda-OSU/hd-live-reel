@@ -55,8 +55,10 @@ const styles = stylex.create({
     paddingInline: "6px",
     listStyle: "none",
   },
-  // The whole card drags.
+  // The whole card drags. Scrolled into view, it stops below the sticky
+  // heading, not under it.
   card: {
+    scrollMarginTop: "48px",
     borderRadius: 6,
     outline: {
       default: "none",
