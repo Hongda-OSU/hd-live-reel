@@ -35,17 +35,25 @@ enum Downloader {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         let name = file.name ?? ""
-        // The .overwrite option is ignored for iPhones (a repeat download
-        // becomes "IMG_0001 1.HEIC"), so clear the target ourselves.
         let target = folder.appendingPathComponent(name)
-        if FileManager.default.fileExists(atPath: target.path) {
-            try FileManager.default.removeItem(at: target)
+        // Already here in full, from an earlier add: a clip may be playing
+        // from this copy, the only one on the Mac, so it is left alone.
+        if size(of: target) == file.fileSize {
+            return target.path
         }
+
+        // The .overwrite option is ignored for iPhones (a repeat download
+        // becomes "IMG_0001 1.HEIC"), and a download can fail or come back
+        // short. It lands in a folder of its own and takes the target's
+        // place only once it is whole.
+        let incoming = folder.appendingPathComponent(".incoming-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: incoming, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: incoming) }
 
         var finished = false
         var savedName: String?
         var failure: Error?
-        file.requestDownload(options: [.downloadsDirectoryURL: folder]) { name, error in
+        file.requestDownload(options: [.downloadsDirectoryURL: incoming]) { name, error in
             // Hop to main so the spinning run loop sees the result.
             DispatchQueue.main.async {
                 savedName = name
@@ -65,15 +73,24 @@ enum Downloader {
         let url =
             savedName.hasPrefix("/")
             ? URL(fileURLWithPath: savedName)
-            : folder.appendingPathComponent(savedName)
-        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
+            : incoming.appendingPathComponent(savedName)
+        let got = size(of: url)
         // With "Optimize iPhone Storage" the full original may be in iCloud
         // only, and the device hands over something smaller.
-        guard size == file.fileSize else {
+        guard got == file.fileSize else {
             throw HelperError(
-                "\(name): got \(size ?? -1) of \(file.fileSize) bytes; the original may be in iCloud only, open it on the iPhone first"
+                "\(name): got \(got ?? -1) of \(file.fileSize) bytes; the original may be in iCloud only, open it on the iPhone first"
             )
         }
-        return url.path
+        if FileManager.default.fileExists(atPath: target.path) {
+            try FileManager.default.removeItem(at: target)
+        }
+        try FileManager.default.moveItem(at: url, to: target)
+        return target.path
+    }
+
+    /// The size of the file at `url` in bytes, if there is one.
+    private static func size(of url: URL) -> Int64? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
     }
 }
