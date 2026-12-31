@@ -959,7 +959,14 @@ function App() {
                 dispatch={clipDispatch}
               />
             }
-            exportPage={<ExportPanel project={project} exporter={exporter} dispatch={dispatch} />}
+            exportPage={
+              <ExportPanel
+                project={project}
+                exporter={exporter}
+                textReady={titleReady && captionsReady && watermarkReady}
+                dispatch={dispatch}
+              />
+            }
             dispatch={dispatch}
           />
         )}

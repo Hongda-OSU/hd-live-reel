@@ -139,12 +139,15 @@ function formatRemaining(seconds: number) {
 interface Props {
   project: Project;
   exporter: Exporter;
+  /** The title, caption and watermark images show the text as it is now;
+   * an export before that would carry the old ones. */
+  textReady: boolean;
   dispatch: (action: Action) => void;
 }
 
 /** The 导出 page: the file's name and folder, what it will be, and the
  * export itself with its progress. */
-export function ExportPanel({ project, exporter, dispatch }: Props) {
+export function ExportPanel({ project, exporter, textReady, dispatch }: Props) {
   const { phase } = exporter;
   const { output } = project;
   const running = phase.step === "running";
@@ -159,7 +162,7 @@ export function ExportPanel({ project, exporter, dispatch }: Props) {
   }
 
   const start = () => {
-    if (!lost && !empty && !running) void exporter.start(project);
+    if (!lost && !empty && !running && textReady) void exporter.start(project);
   };
 
   return (
@@ -232,11 +235,11 @@ export function ExportPanel({ project, exporter, dispatch }: Props) {
                 </Button>
               )}
               <div {...stylex.props(styles.go)}>
-                <Button variant="primary" disabled={!!lost || empty} onClick={start}>
+                <Button variant="primary" disabled={!!lost || empty || !textReady} onClick={start}>
                   <Icon>
                     <path d="M8 10.5V2.5M4.5 6 8 2.5 11.5 6M3 9.5v3a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3" />
                   </Icon>
-                  导出视频
+                  {textReady ? "导出视频" : "正在更新文字…"}
                 </Button>
               </div>
               {phase.step === "error" && <p {...stylex.props(ui.error)}>{phase.message}</p>}
