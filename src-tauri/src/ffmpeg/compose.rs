@@ -456,8 +456,9 @@ fn join_pairwise(
     let last = labels.len() - 1;
     let (mut video, mut audio) = labels[0].clone();
     let mut length = segments[0].length();
-    // concat puts its output on FFmpeg's own time base, and xfade needs
-    // both pictures on one; after a cut, the next clip joins it there.
+    // xfade needs both pictures on one time base, and a clip comes on its
+    // file's, or on 1/30 when slowed. concat puts its output on FFmpeg's
+    // own, so whatever a fade takes is put there too.
     let mut rebased = false;
     for (i, (next_video, next_audio)) in labels.iter().enumerate().skip(1) {
         let (out_video, out_audio) = if i == last {
@@ -467,16 +468,18 @@ fn join_pairwise(
         };
         let join = joins[i - 1];
         if join > 0.0 {
-            let next = if rebased {
-                graph.push_str(&format!("[{next_video}]settb=AVTB[t{i}v];"));
-                format!("t{i}v")
-            } else {
-                next_video.clone()
-            };
+            if !rebased {
+                graph.push_str(&format!("[{video}]settb=AVTB[t0v];"));
+                video = "t0v".into();
+                rebased = true;
+            }
             // The offset is where the join starts on the joined timeline.
+            // To the microsecond: a frame at a third of a second, written
+            // shorter, falls before its offset and the fade starts late.
             graph.push_str(&format!(
-                "[{video}][{next}]xfade=transition={style}:duration={join:.4}:offset={:.4}[{out_video}];\
-                 [{audio}][{next_audio}]acrossfade=d={join:.4}[{out_audio}];",
+                "[{next_video}]settb=AVTB[t{i}v];\
+                 [{video}][t{i}v]xfade=transition={style}:duration={join:.6}:offset={:.6}[{out_video}];\
+                 [{audio}][{next_audio}]acrossfade=d={join:.6}[{out_audio}];",
                 length - join,
             ));
         } else {
@@ -945,10 +948,12 @@ mod tests {
         three.clips.push(Segment::whole("c.mov".into(), 2.0));
         three.transition.seconds = 0.3;
         assert!(filter_graph(&three, Quality::Export).ends_with(
-            "[s0v][s1v]xfade=transition=fade:duration=0.3000:offset=1.7000[x1v];\
-             [0:a][1:a]acrossfade=d=0.3000[x1a];\
-             [x1v][s2v]xfade=transition=fade:duration=0.3000:offset=3.4000[joined];\
-             [x1a][2:a]acrossfade=d=0.3000[a0];\
+            "[s0v]settb=AVTB[t0v];[s1v]settb=AVTB[t1v];\
+             [t0v][t1v]xfade=transition=fade:duration=0.300000:offset=1.700000[x1v];\
+             [0:a][1:a]acrossfade=d=0.300000[x1a];\
+             [s2v]settb=AVTB[t2v];\
+             [x1v][t2v]xfade=transition=fade:duration=0.300000:offset=3.400000[joined];\
+             [x1a][2:a]acrossfade=d=0.300000[a0];\
              [joined]null[v];[a0]alimiter=limit=0.89[a]"
         ));
         assert!((three.length() - 5.4).abs() < 1e-9);
@@ -1480,12 +1485,11 @@ mod tests {
         );
     }
 
-    #[test]
-    fn cut_and_faded_joins_keep_sound_with_picture() {
-        let dir = std::env::temp_dir().join(format!("hd-live-reel-xfade-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+    /// `count` normalized two-second clips with sound, in a new `dir`.
+    fn test_clips(dir: &Path, count: usize) -> Vec<Segment> {
+        std::fs::create_dir_all(dir).unwrap();
         let mut clips = Vec::new();
-        for i in 0..4 {
+        for i in 0..count {
             let src = dir.join(format!("src{i}.mov"));
             Tool::Ffmpeg
                 .run([
@@ -1511,10 +1515,12 @@ mod tests {
             normalize(&src, &norm).unwrap();
             clips.push(Segment::whole(norm, 2.0));
         }
-        // Too short to give up time to a join: cuts either side of it, then
-        // a fade, which has to meet the cuts' time base.
-        clips[1].trim = Some((0.5, 1.4));
-        let composition = Composition {
+        clips
+    }
+
+    /// `clips` joined by 0.3 s fades where there is room.
+    fn faded(clips: Vec<Segment>) -> Composition {
+        Composition {
             watermark: None,
             captions: Vec::new(),
             clips,
@@ -1528,7 +1534,51 @@ mod tests {
             title: None,
             original: 1.0,
             music: None,
-        };
+        }
+    }
+
+    #[test]
+    fn a_fade_takes_a_slowed_clip_and_starts_on_its_frame() {
+        let dir =
+            std::env::temp_dir().join(format!("hd-live-reel-slowfade-{}", std::process::id()));
+        let mut clips = test_clips(&dir, 2);
+        // 31 frames at half speed are 62, on the 1/30 time base slowing
+        // leaves, against the next clip's own; the fade starts 53 frames
+        // in, a third of a second that few decimals cut short.
+        clips[0].trim = Some((0.0, 31.0 / 30.0));
+        clips[0].speed = 0.5;
+        let composition = faded(clips);
+        let out = dir.join("out.mp4");
+        compose(&composition, Quality::Preview, &out).unwrap();
+        let frames = Tool::Ffprobe
+            .run([
+                "-v".as_ref(),
+                "error".as_ref(),
+                "-count_packets".as_ref(),
+                "-select_streams".as_ref(),
+                "v:0".as_ref(),
+                "-show_entries".as_ref(),
+                "stream=nb_read_packets".as_ref(),
+                "-of".as_ref(),
+                "csv=p=0".as_ref(),
+                out.as_os_str(),
+            ] as [&std::ffi::OsStr; 10])
+            .unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!(composition.joins(), vec![0.3]);
+        // 62 and 60 frames sharing 9.
+        assert_eq!(String::from_utf8_lossy(&frames.stdout).trim(), "113");
+    }
+
+    #[test]
+    fn cut_and_faded_joins_keep_sound_with_picture() {
+        let dir = std::env::temp_dir().join(format!("hd-live-reel-xfade-{}", std::process::id()));
+        let mut clips = test_clips(&dir, 4);
+        // Too short to give up time to a join: cuts either side of it, then
+        // a fade, which has to meet the cuts' time base.
+        clips[1].trim = Some((0.5, 1.4));
+        let composition = faded(clips);
         let out = dir.join("out.mp4");
         compose(&composition, Quality::Preview, &out).unwrap();
         let streams = Tool::Ffprobe
