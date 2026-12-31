@@ -692,6 +692,9 @@ function App() {
   function clipDispatch(action: Action) {
     if (action.type === "updateClip") seekAfterRender.current = { id: action.id, peek: true };
     if (action.type === "removeClip" && project) {
+      // Left open on a clip that is gone, it would come back for the next
+      // clip selected.
+      if (action.id === trimming) setTrimming(null);
       const at = project.clips.findIndex((clip) => clip.id === action.id);
       const next = project.clips[at + 1] ?? project.clips[at - 1];
       if (at !== -1 && action.id === selectedId) {
