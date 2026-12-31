@@ -35,7 +35,8 @@ export function useDragSelect({ order, selected, onChange, scroller }: Options) 
     latest.current = { order, selected, onChange };
   });
   const drag = useRef<Drag | null>(null);
-  const lastClicked = useRef<number | null>(null);
+  /** The id, not its place: the list changes with the day and filter. */
+  const lastClicked = useRef<string | null>(null);
   const frame = useRef(0);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
@@ -80,9 +81,10 @@ export function useDragSelect({ order, selected, onChange, scroller }: Options) 
     const index = order.indexOf(id);
     if (index < 0) return;
     e.preventDefault(); // no text selection or native drag
-    if (e.shiftKey && lastClicked.current !== null) {
-      apply(lastClicked.current, index, true, selected);
-      lastClicked.current = index;
+    const from = e.shiftKey && lastClicked.current !== null ? order.indexOf(lastClicked.current) : -1;
+    if (from >= 0) {
+      apply(from, index, true, selected);
+      lastClicked.current = id;
       return;
     }
     drag.current = {
@@ -108,7 +110,7 @@ export function useDragSelect({ order, selected, onChange, scroller }: Options) 
       window.removeEventListener("pointercancel", up);
       // A press without a drag is a plain click: toggle that one item.
       if (d && !d.moved) apply(d.anchor, d.anchor, d.select, d.base);
-      lastClicked.current = index;
+      lastClicked.current = id;
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
