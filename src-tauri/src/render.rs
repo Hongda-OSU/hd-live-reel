@@ -232,6 +232,9 @@ fn preview_copy(full: &Path) -> Option<PathBuf> {
     made.map(|()| copy)
 }
 
+/// How the hidden file of an export in progress ends.
+const PARTIAL: &str = ".partial.mp4";
+
 /// The error a cancelled export or preview returns, so callers can tell it apart
 /// from a failure.
 pub const CANCELLED: &str = "cancelled";
@@ -239,6 +242,10 @@ pub const CANCELLED: &str = "cancelled";
 /// Renders the full-quality video into `out`, reporting progress from 0
 /// to 1. It is written under a hidden name and renamed when complete, so
 /// the folder never holds a half-written video, even after a cancel.
+/// Quitting mid-export is the exception: that FFmpeg runs on and nobody
+/// renames its file. Such leftovers are removed here, and the hidden name
+/// is this run's own, so an FFmpeg still going never writes into the file
+/// of the next export.
 pub fn export(
     project: &Project,
     out: &Path,
@@ -249,7 +256,18 @@ pub fn export(
     let dir = out.parent().ok_or("export path has no folder")?;
     let name = out.file_name().ok_or("export path has no file name")?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let partial = dir.join(format!(".{}.partial.mp4", name.to_string_lossy()));
+    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+        let left = entry.file_name();
+        let left = left.to_string_lossy();
+        if left.starts_with('.') && left.ends_with(PARTIAL) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    let partial = dir.join(format!(
+        ".{}.{}{PARTIAL}",
+        name.to_string_lossy(),
+        std::process::id()
+    ));
     let result =
         ffmpeg::compose_with_progress(&composition, Quality::Export, &partial, cancel, on_progress);
     match result {
@@ -623,6 +641,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let project = exportable(&dir);
         let out_dir = dir.join("out");
+        // What a run that was quit mid-export left behind.
+        std::fs::create_dir_all(&out_dir).unwrap();
+        std::fs::write(out_dir.join(".Trip.mp4.partial.mp4"), b"half").unwrap();
         let mut progress = Vec::new();
         export(
             &project,
