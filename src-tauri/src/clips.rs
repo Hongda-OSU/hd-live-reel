@@ -311,6 +311,22 @@ pub fn thumbnails(ids: &[String], cache: &Path) -> Result<Vec<iphone::Thumbnail>
     Ok(found)
 }
 
+/// The thumbnails of `ids` that are already on disk, without asking the
+/// phone: a round trip there takes seconds, and photos seen before
+/// should not wait behind new ones.
+pub fn cached_thumbnails(ids: &[String], cache: &Path) -> Vec<iphone::Thumbnail> {
+    ids.iter()
+        .filter_map(|id| {
+            let path = thumbnail_path(cache, id);
+            path.is_file().then(|| iphone::Thumbnail {
+                id: id.clone(),
+                path: Some(path),
+                error: None,
+            })
+        })
+        .collect()
+}
+
 /// Where the phone helper caches thumbnails, used for files too.
 fn thumbnail_path(cache: &Path, id: &str) -> PathBuf {
     cache.join("thumbs").join(format!("{id}.jpg"))
@@ -734,6 +750,27 @@ mod tests {
         assert_eq!(repeat.asset_id, clip.asset_id, "same file, same cache");
         assert_eq!(repeat.kind, ClipKind::Video, "photo not dropped this time");
         assert_ne!(repeat.id, clip.id);
+    }
+
+    #[test]
+    fn cached_thumbnails_are_the_ones_on_disk() {
+        let cache =
+            std::env::temp_dir().join(format!("hd-live-reel-cached-{}", std::process::id()));
+        let seen = thumbnail_path(&cache, "202612_a/IMG_0001.HEIC");
+        std::fs::create_dir_all(seen.parent().unwrap()).unwrap();
+        std::fs::write(&seen, b"jpeg").unwrap();
+        let ids = ["202612_a/IMG_0001.HEIC", "202612_a/IMG_0002.HEIC"].map(String::from);
+        let found = cached_thumbnails(&ids, &cache);
+        std::fs::remove_dir_all(&cache).unwrap();
+
+        assert_eq!(
+            found,
+            vec![iphone::Thumbnail {
+                id: ids[0].clone(),
+                path: Some(seen),
+                error: None,
+            }]
+        );
     }
 
     /// A 12 s test pattern at `dir/long.mov`.

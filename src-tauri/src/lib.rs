@@ -219,6 +219,16 @@ async fn thumbnails(app: AppHandle, ids: Vec<String>) -> Result<Vec<iphone::Thum
     blocking(move || clips::thumbnails(&ids, &cache)).await
 }
 
+/// The thumbnails of `ids` already in the cache; never waits for the phone.
+#[tauri::command]
+async fn cached_thumbnails(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<Vec<iphone::Thumbnail>, String> {
+    let cache = cache_dir(&app)?;
+    blocking(move || Ok(clips::cached_thumbnails(&ids, &cache))).await
+}
+
 /// Picks about `target_seconds` of `items` (the days or scenes chosen in
 /// the picker) by Vision scores of their thumbnails; returns a verdict per
 /// usable item, in capture order. Plain photos have no motion and are left
@@ -429,6 +439,7 @@ pub fn run() {
             save_defaults,
             list_iphone_media,
             thumbnails,
+            cached_thumbnails,
             add_iphone_clips,
             add_file_clips,
             ai_select,

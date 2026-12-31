@@ -219,6 +219,9 @@ export const saveDefaults = (project: Project) => invoke<void>("save_defaults", 
 export const listIphoneMedia = () => invoke<MediaItem[]>("list_iphone_media");
 /** Thumbnails for iPhone item ids and the asset ids of clips. */
 export const thumbnails = (ids: string[]) => invoke<Thumbnail[]>("thumbnails", { ids });
+/** Those of `ids` whose thumbnail is already on the Mac; answers at once,
+ * phone or not. */
+export const cachedThumbnails = (ids: string[]) => invoke<Thumbnail[]>("cached_thumbnails", { ids });
 /** Picks about `targetSeconds` from `items`, with selfies and portraits
  * only if `people`; a verdict per usable item. */
 export const aiSelect = (items: MediaItem[], targetSeconds: number, people: boolean) =>

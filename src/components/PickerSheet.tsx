@@ -434,7 +434,8 @@ interface Props {
   error: string | null;
   /** Rereads the phone; `quiet` keeps what is shown until it answers. */
   onRefresh: (quiet?: boolean) => void;
-  onLoadThumbs: (ids: string[]) => void;
+  /** With `first`, these come before the others still to be fetched. */
+  onLoadThumbs: (ids: string[], first?: boolean) => void;
   onAdd: (ids: string[]) => void;
   /** Opens a file dialog to add from the Mac instead. */
   onPickFiles: () => void;
@@ -613,6 +614,12 @@ export function PickerSheet({
   const shownScene = shownDay?.scenes.find((scene) => scene.key === focus?.scene) ?? null;
   const shownScenes: SceneNode[] = shownScene ? [shownScene] : (shownDay?.scenes ?? []);
   const shownIds = selectable(shownScenes.flatMap((scene) => scene.items));
+  // The whole library is queued newest first; what is on screen must not
+  // wait its turn behind days nobody is looking at. Ids never hold "|".
+  const shownKey = shownScenes.flatMap((scene) => scene.items.map((item) => item.id)).join("|");
+  useEffect(() => {
+    if (open && shownKey) onLoadThumbs(shownKey.split("|"), true);
+  }, [open, shownKey, onLoadThumbs]);
 
   function show(next: Focus) {
     setFocus(next);
