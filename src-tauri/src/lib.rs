@@ -392,8 +392,38 @@ fn cancel_export(cancel: State<ExportCancel>) {
     cancel.0.store(true, Ordering::SeqCst);
 }
 
+/// Lets the app hold more files open than the 256 macOS starts it with.
+/// The picker shows a whole day at once and WebKit asks for every
+/// thumbnail together; past the limit they could not be opened, and those
+/// tiles stayed blank until the day was shown again.
+fn raise_open_file_limit() {
+    /// `struct rlimit` on macOS.
+    #[repr(C)]
+    struct Limit {
+        current: u64,
+        max: u64,
+    }
+    /// `RLIMIT_NOFILE`.
+    const OPEN_FILES: i32 = 8;
+    /// `OPEN_MAX`: macOS refuses a higher soft limit.
+    const MOST: u64 = 10_240;
+    unsafe extern "C" {
+        fn getrlimit(resource: i32, limit: *mut Limit) -> i32;
+        fn setrlimit(resource: i32, limit: *const Limit) -> i32;
+    }
+    let mut limit = Limit { current: 0, max: 0 };
+    // SAFETY: both calls only read or write `limit`, laid out as they expect.
+    unsafe {
+        if getrlimit(OPEN_FILES, &mut limit) == 0 && limit.current < MOST {
+            limit.current = MOST.min(limit.max);
+            setrlimit(OPEN_FILES, &limit);
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    raise_open_file_limit();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
